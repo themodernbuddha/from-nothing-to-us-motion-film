@@ -6,6 +6,7 @@
   const NC = 40, cl = Array.from({ length: NC }, (_, i) => { const a = i * 2.39996, r = 0.12 + 0.95 * Math.sqrt((i + 0.5) / NC); return [r * Math.cos(a) * 1.15, r * Math.sin(a) * 0.72, 0.9 + 1.5 * R(), R()]; });
   const flashes = Array.from({ length: 26 }, (_, i) => ({ t: 0.12 + i * 0.075, x: (R() * 2 - 1) * 0.8, y: (R() * 2 - 1) * 0.42, a: R() * 6.28, c: i % 2 }));
   FILM.scene(4, {
+    view: { h: 1.34 },
     xfadeOut: 8,
     U: (t) => ({ uLock: ss(tCool, tPart - 0.05, t), uIn: ss(-0.25, 0.25, t), uZoom: FILM.easeInOut(ss(tForm + 0.25, D + 0.15, t)), uHero: ss(tForm, tPart, t), uSnap: Math.max(t - tPart, 0) * (t > tPart ? 1 : 0), uCl: { type: 'vec4', n: NC, data: cl.flat() } }),
     layers: [{
