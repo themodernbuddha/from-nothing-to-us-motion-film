@@ -1,0 +1,410 @@
+"""From Nothing to Us (code-only cut) — synthesized score and sound design keyed to the narration cue sheet.
+
+Reads film2/cues.js (word timings) and narration/veda/narration_final.wav, writes
+audio/v2/{score,sfx,mix}.wav (48 kHz stereo, 90.000 s). The last 12 frames are digital silence.
+"""
+import json, re, subprocess
+import numpy as np
+from pathlib import Path
+
+SR, DUR = 48000, 90.0
+N = int(SR * DUR)
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "audio" / "v2"
+T = np.arange(N) / SR
+rng = np.random.default_rng(1515)
+
+# ---------------------------------------------------------------- cue sheet
+CUES = json.loads(re.search(r"FILM\.CUES = (\{.*\});?\s*$", (ROOT / "film2" / "cues.js").read_text(), re.S).group(1))
+S = [s["start"] / 24 for s in CUES["scenes"]]  # scene starts in seconds
+
+
+def w(line, word, n=0):
+    """Start time of the n-th occurrence of `word` in narration line `line` (1-based)."""
+    hits = [x["t0"] for x in CUES["lines"][line - 1]["words"] if x["w"].lower().strip(".,?!:;…") .startswith(word)]
+    return hits[n]
+
+
+# ---------------------------------------------------------------- dsp helpers
+def place(buf, sig, t):
+    i = int(t * SR)
+    if sig.ndim == 1:
+        sig = np.stack([sig, sig])
+    j = min(N, i + sig.shape[1])
+    if j > i >= 0:
+        buf[:, i:j] += sig[:, : j - i]
+
+
+def filt(x, lo=None, hi=None, order=2):
+    X = np.fft.rfft(x, axis=-1)
+    f = np.fft.rfftfreq(x.shape[-1], 1 / SR)
+    g = np.ones_like(f)
+    if hi:
+        g /= np.sqrt(1 + (f / hi) ** (2 * order))
+    if lo:
+        g /= np.sqrt(1 + (lo / np.maximum(f, 1e-3)) ** (2 * order))
+    return np.fft.irfft(X * g, x.shape[-1], axis=-1)
+
+
+def noise(n, ch=2):
+    return rng.standard_normal((ch, n)) if ch > 1 else rng.standard_normal(n)
+
+
+def shape(n, pts, vals):
+    return np.interp(np.linspace(0, 1, n), pts, vals)
+
+
+def envT(times, vals):
+    return np.interp(T, times, vals)
+
+
+def note(m):
+    return 440.0 * 2 ** ((m - 69) / 12)
+
+
+def reverb(x, secs=4.5, damp=3500, pre=0.02, seed=3):
+    """Stereo convolution reverb with a decorrelated, darkening noise tail."""
+    r = np.random.default_rng(seed)
+    n = int(secs * SR)
+    tt = np.arange(n) / SR
+    ir = r.standard_normal((2, n)) * np.exp(-tt * 6.9 / secs)
+    # darker as it decays: blend a low-passed copy in over time
+    lo = filt(ir, hi=damp * 0.35)
+    k = np.clip(tt / secs * 1.6, 0, 1)
+    ir = ir * (1 - k) + lo * k
+    ir = filt(ir, hi=damp, lo=60)
+    ir[:, : int(pre * SR)] = 0
+    ir /= np.sqrt(np.sum(ir ** 2, axis=1, keepdims=True))
+    L = 1 << int(np.ceil(np.log2(x.shape[1] + n)))
+    X = np.fft.rfft(x, L, axis=-1)
+    y = np.fft.irfft(X * np.fft.rfft(ir, L, axis=-1), L, axis=-1)[:, : x.shape[1]]
+    return y
+
+
+def pan(sig, p):
+    """Constant-power pan, p in [-1, 1]."""
+    a = (p + 1) * np.pi / 4
+    return np.stack([sig * np.cos(a), sig * np.sin(a)])
+
+
+# ---------------------------------------------------------------- instruments
+def pad(buf, notes, t0, t1, amp, att=2.5, rel=3.0, bright=1600, voices=3, width=0.6):
+    """Warm detuned additive pad with a slow breathing filter."""
+    n = int((t1 - t0 + rel) * SR)
+    tt = np.arange(n) / SR
+    e = np.clip(tt / att, 0, 1) ** 1.6 * np.clip((t1 - t0 + rel - tt) / rel, 0, 1) ** 1.3
+    out = np.zeros((2, n))
+    for m in notes:
+        f0 = note(m)
+        for v in range(voices):
+            det = (v - (voices - 1) / 2) * 0.09
+            ph = rng.random() * 6.28
+            y = np.zeros(n)
+            for k in range(1, 9):
+                fk = f0 * k * 2 ** (det / 12)
+                if fk > 9000:
+                    break
+                # partial rolloff depends on a slowly breathing cutoff
+                cut = bright * (1 + 0.35 * np.sin(2 * np.pi * 0.07 * tt + ph))
+                y += np.sin(2 * np.pi * fk * tt + ph * k) / k ** 1.15 / np.sqrt(1 + (fk / cut) ** 4)
+            out += pan(y, (v / max(1, voices - 1) * 2 - 1) * width)
+    place(buf, out * e * amp / (len(notes) * voices), t0)
+
+
+def bell(buf, t0, m, amp, dec=2.5, p=0.0, ratios=((1, 1), (2.0, .35), (3.01, .18), (4.2, .1), (5.43, .06))):
+    n = int(min(DUR - t0, dec * 3) * SR)
+    if n <= 0:
+        return
+    tt = np.arange(n) / SR
+    f = note(m)
+    y = sum(a * np.sin(2 * np.pi * f * r * tt) * np.exp(-tt * r ** 0.7 / dec) for r, a in ratios)
+    y *= np.clip(tt / 0.002, 0, 1)
+    place(buf, pan(y * amp, p), t0)
+
+
+def glass(buf, t0, m, amp, dec=4.0, p=0.0):
+    """Bowed-glass tone: slow attack, inharmonic shimmer."""
+    n = int(min(DUR - t0, dec * 2) * SR)
+    tt = np.arange(n) / SR
+    f = note(m)
+    y = (np.sin(2 * np.pi * f * tt) + 0.3 * np.sin(2 * np.pi * f * 2.004 * tt) + 0.12 * np.sin(2 * np.pi * f * 3.98 * tt))
+    y *= (1 + 0.15 * np.sin(2 * np.pi * 4.3 * tt)) * np.clip(tt / 0.35, 0, 1) * np.exp(-tt / dec)
+    place(buf, pan(y * amp, p), t0)
+
+
+def swell(buf, t0, t1, lo, hi, amp, peak=0.6, curve=1.5):
+    n = int((t1 - t0) * SR)
+    x = filt(noise(n), lo=lo, hi=hi)
+    e = shape(n, [0, peak, 1], [0, 1, 0]) ** curve
+    place(buf, x * e * amp, t0)
+
+
+def riser(buf, t0, t1, f0, f1, amp, lo=300, hi=6000):
+    """Noise riser with a sweeping band-pass, plus a pitched sine glide."""
+    n = int((t1 - t0) * SR)
+    tt = np.arange(n) / SR
+    x = noise(n)
+    # sweep by crossfading a stack of fixed bands
+    bands = np.geomspace(lo, hi, 7)
+    pos = np.linspace(0, len(bands) - 1, n)
+    y = np.zeros((2, n))
+    for i, fc in enumerate(bands):
+        g = np.clip(1 - np.abs(pos - i), 0, 1)
+        y += filt(x, lo=fc * 0.7, hi=fc * 1.4) * g
+    f = np.geomspace(f0, f1, n)
+    tone = np.sin(2 * np.pi * np.cumsum(f) / SR) * 0.4
+    e = (tt / tt[-1]) ** 2.2 * np.clip((tt[-1] - tt) / 0.03, 0, 1)
+    place(buf, (y + tone) * e * amp, t0)
+
+
+def boom(buf, t0, amp, f0=58, f1=24, dec=2.2, air=0.5, airhi=1400):
+    n = int(min(DUR - t0, dec * 3.5) * SR)
+    tt = np.arange(n) / SR
+    f = f1 + (f0 - f1) * np.exp(-tt * 3)
+    body = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-tt / dec)
+    a = filt(noise(n), hi=airhi) * np.exp(-tt / (dec * 0.35)) * air
+    y = (body + a) * np.clip(tt / 0.006, 0, 1)
+    place(buf, y * amp, t0)
+
+
+def tick(buf, t0, amp, f=4200, dec=0.0035, p=0.0):
+    n = int(0.04 * SR)
+    tt = np.arange(n) / SR
+    y = np.sin(2 * np.pi * f * tt) * np.exp(-tt / dec) + 0.3 * rng.standard_normal(n) * np.exp(-tt / (dec * 0.4))
+    place(buf, pan(y * amp, p), t0)
+
+
+def whoosh(buf, t0, dur, amp, lo=200, hi=3000, p0=-0.6, p1=0.6):
+    n = int(dur * SR)
+    x = filt(noise(n, 1), lo=lo, hi=hi)
+    e = shape(n, [0, 0.55, 1], [0, 1, 0]) ** 2
+    pp = np.linspace(p0, p1, n)
+    a = (pp + 1) * np.pi / 4
+    place(buf, np.stack([x * np.cos(a), x * np.sin(a)]) * e * amp, t0)
+
+
+def crackle(buf, t0, t1, rate, amp, lo=800, hi=7000):
+    n = int((t1 - t0) * SR)
+    imp = np.zeros((2, n))
+    k = rng.poisson(rate * (t1 - t0))
+    idx = rng.integers(0, n, (2, k))
+    for c in range(2):
+        imp[c, idx[c]] = rng.standard_normal(k) * rng.random(k) ** 3
+    y = filt(imp, lo=lo, hi=hi)
+    place(buf, y * shape(n, [0, .15, .85, 1], [0, 1, 1, 0]) * amp, t0)
+
+
+def bubble(buf, t0, amp, p=0.0):
+    n = int(0.08 * SR)
+    tt = np.arange(n) / SR
+    f = (500 + 900 * rng.random()) * (1 + 6 * tt)
+    y = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-tt / 0.018) * np.clip(tt / 0.002, 0, 1)
+    place(buf, pan(y * amp, p), t0)
+
+
+def heartbeat(buf, t0, amp, f=52):
+    for dt, a in ((0, 1.0), (0.24, 0.6)):
+        n = int(0.5 * SR)
+        tt = np.arange(n) / SR
+        y = np.sin(2 * np.pi * f * tt * (1 - 0.3 * tt)) * np.exp(-tt / 0.09) * np.clip(tt / 0.008, 0, 1)
+        place(buf, y * amp * a, t0 + dt)
+
+
+# ---------------------------------------------------------------- score
+def build_score():
+    s = np.zeros((2, N))
+    # sub drone: present from the first frame, breathes with the story, gone before the silent tail
+    dr = envT([0, 2, 9.9, 10.2, 16, 38, 39.8, 41, 52, 62, 79, 86, 89.0, 89.4], [.25, .45, .55, .3, .85, .9, .35, .6, .9, .75, .6, .5, .2, 0])
+    for m, a in ((26, 1.0), (38, .55), (45, .3), (50, .12)):
+        ph = rng.random() * 6
+        y = np.sin(2 * np.pi * note(m) * T + ph + 0.4 * np.sin(2 * np.pi * 0.05 * T))
+        s += pan(y * a * dr * 0.07, (rng.random() - .5) * .4)
+    # harmonic arc: D minor stillness → open, warm Fmaj / Bb colours → unresolved suspended ending
+    chords = [
+        (S[1] + .5, S[2], [62, 69], 0.5, 900),                        # 02  a thin open fifth, high and cold
+        (S[2] + 1.2, S[3] + 1, [38, 50, 57, 62, 69], 1.0, 1400),      # 03  full D5 after the bang
+        (S[3], S[4] + 1, [46, 53, 57, 62, 65], 0.9, 1500),            # 04  Bbmaj7 — space opening
+        (S[4], S[5] + .5, [41, 53, 57, 60, 64], 0.85, 1900),          # 05  Fmaj7
+        (S[5], S[6] + .5, [43, 50, 58, 62, 65], 0.8, 1100),           # 06  Gm (muffled plasma)
+        (S[6], w(7, 'light') - .3, [45, 52, 57, 60, 64], 0.75, 1200), # 07  Am7, then opens
+        (w(7, 'light') - .3, S[7] + .6, [41, 53, 60, 64, 69], 1.0, 2600),  # 07  F(add9) as light is released
+        (w(8, 'gravity'), S[8] + 1, [38, 50, 57, 60, 65], .7, 1100),  # 08  after darkness: Dm7 returns
+        (S[8], w(9, 'died') + .3, [46, 53, 58, 62, 65], .9, 1700),    # 09  Bb
+        (w(9, 'scattered'), S[9] + 1, [48, 55, 62, 64, 67], .95, 2600),  # 09  C add9 shimmer
+        (S[9], S[10] + 1, [41, 53, 60, 64, 67, 72], 1.0, 2400),       # 10  Fmaj7 — galaxy
+        (S[10], S[11] + 1, [43, 55, 59, 62, 67], 0.9, 1900),          # 11  G — a world
+        (S[11], S[12] + 1, [45, 52, 60, 64, 69], 0.85, 1500),         # 12  Am — life
+        (S[12], S[13] + .8, [46, 53, 57, 62, 65], 0.9, 1800),         # 13  Bbmaj7
+        (S[13], w(14, 'imagine'), [41, 48, 57, 60, 64], 0.95, 2000),   # 14  Fmaj7
+        (w(14, 'imagine'), S[14] + .6, [43, 50, 58, 62, 67], 1.0, 2400),  # 14  Gm9 lift
+        (S[14], w(15, 'but'), [46, 53, 57, 62, 65, 69], 0.9, 1700),   # 15  Bbmaj9
+        (w(15, 'but'), w(15, 'if'), [43, 55, 62, 65, 69], 0.85, 1500),  # 15  Gm11
+        (w(15, 'if'), 88.6, [38, 50, 57, 64, 67, 69], 0.8, 1300),     # 15  Dsus — never resolved
+    ]
+    for t0, t1, ns, a, br in chords:
+        pad(s, ns, t0, t1, 0.11 * a, att=1.8, rel=2.4, bright=br)
+    # sparse piano-like motif that returns at turning points
+    motif = [(S[3] + 1.0, [69, 72, 74]), (S[7] + 1.0, [72, 74, 77]), (S[10] + .4, [74, 77, 81]), (S[14] + .5, [69, 74, 76])]
+    for t0, ns in motif:
+        for i, m in enumerate(ns):
+            bell(s, t0 + i * 0.62, m, 0.035, dec=2.2, p=(i - 1) * .3, ratios=((1, 1), (2, .3), (3, .12), (4.01, .05)))
+    # 05 arpeggio as particles lock in
+    arp = [74, 77, 81, 84, 81, 77]
+    for i, t0 in enumerate(np.arange(S[4] + .5, S[5] - .2, 0.19)):
+        bell(s, t0, arp[i % 6], 0.012 + 0.006 * (i % 3 == 0), dec=0.55, p=np.sin(i * 1.3) * .6)
+    # 11 orbital pulse
+    for i, t0 in enumerate(np.arange(S[10] + .3, w(11, 'world'), 0.48)):
+        bell(s, t0, [79, 74][i % 2], 0.011, dec=.7, p=np.sin(i) * .5)
+    # 15 strings: slow-attack ensemble, no melodrama, out before the silence
+    for t0, t1, ns in ((S[14] + .3, w(15, 'but') + .3, [58, 62, 65, 69]), (w(15, 'but'), w(15, 'if') + .3, [55, 62, 65, 70]), (w(15, 'if'), 88.7, [57, 62, 64, 69])):
+        pad(s, ns, t0, t1, 0.06, att=1.6, rel=1.4, bright=2600, voices=4, width=.9)
+    s *= envT([0, 89.0, 89.42, 90], [1, 1, 0, 0])
+    return s
+
+
+# ---------------------------------------------------------------- sound design
+def build_sfx():
+    x = np.zeros((2, N))
+    # 01  dark question: one low pulse per point, a ring that never closes (a held glassy tone that cuts off)
+    for i, t0 in enumerate((w(1, 'how') - .1, w(1, 'nothing'), w(1, 'us'))):
+        boom(x, t0, 0.28 - i * .04, f0=48, f1=34, dec=1.0, air=0.15)
+    glass(x, w(1, 'become'), 86, 0.02, dec=1.8, p=.3)
+    swell(x, 0.0, S[1] + .4, 60, 400, 0.05, .7)
+    # 02  the limit of what we know: thin ticks travelling round the open circle, an inhale into the bang
+    for i, t0 in enumerate(np.arange(S[1] + .8, w(2, 'trace') + .4, 0.11)):
+        tick(x, t0, 0.03 * (0.5 + 0.5 * np.sin(i * .7) ** 2), 5200 + (i % 5) * 300, p=np.cos(i * .35) * .7)
+    bell(x, w(2, 'earliest'), 93, 0.02, dec=1.2)
+    riser(x, S[2] - 2.2, S[2] + 0.02, 60, 300, 0.10, lo=150, hi=7000)
+    # 03  the bang: deep impact, an airy bloom, distant crackle as shells grow
+    boom(x, S[2] + .02, 0.95, f0=70, f1=22, dec=2.8, air=0.7, airhi=2200)
+    swell(x, S[2] + .05, S[3] + .5, 80, 3000, 0.14, .25, 1.2)
+    crackle(x, S[2] + .3, S[3], 300, 0.35, 1500, 9000)
+    whoosh(x, w(3, 'thirteen') - .2, 1.6, 0.06, 1500, 9000, -.7, .7)  # title light-sweep
+    # 04  space stretching: long pitched-down groan and slow whooshes across the grid
+    n = int((S[4] - S[3]) * SR); tt = np.arange(n) / SR
+    groan = np.sin(2 * np.pi * np.cumsum(np.geomspace(110, 55, n)) / SR) * shape(n, [0, .3, 1], [0, 1, 0])
+    place(x, pan(filt(groan, hi=400) * 0.08, 0), S[3])
+    whoosh(x, w(4, 'stretched') - .3, 2.6, 0.07, 120, 1600, -.8, .8)
+    whoosh(x, w(4, 'between') - .4, 2.2, 0.05, 200, 2400, .8, -.8)
+    # 05  first particles: a rush of tiny clicks that slows and locks into a steady hum
+    t0 = S[4]
+    while t0 < S[5] - .3:
+        rate = np.interp(t0, [S[4], S[4] + 1.5, S[5] - 1, S[5]], [40, 26, 7, 3])
+        tick(x, t0, 0.04 + .02 * rng.random(), 2400 + 2600 * rng.random(), p=rng.random() * 1.6 - .8)
+        t0 += 1 / rate * (0.6 + 0.8 * rng.random())
+    for t0 in (w(5, 'particles') - .1, w(5, 'particles') + .25):
+        bell(x, t0, 81, 0.03, dec=.8)
+    # 06  plasma: dense muffled wash, crackle, a passing flash
+    n = int((S[6] - S[5] + .5) * SR)
+    wash = filt(noise(n), lo=60, hi=700) * shape(n, [0, .1, .85, 1], [0, 1, .9, 0])
+    place(x, wash * 0.10, S[5])
+    crackle(x, S[5] + .2, S[6], 160, 0.25, 400, 3000)
+    whoosh(x, w(6, 'too') - .1, 0.9, 0.08, 800, 8000, -.9, .9)
+    # 07  recombination: the fog lifts (wash opens and fades), a glassy release on "light", a receding wave
+    swell(x, S[6], w(7, 'atoms') + .5, 100, 900, 0.07, .3)
+    for i in range(6):
+        bell(x, w(7, 'atoms') + i * .13, [88, 91, 86, 93, 89, 84][i], 0.012, dec=1.0, p=(i - 2.5) * .25)
+    glass(x, w(7, 'light') - .05, 81, 0.05, dec=3.2); glass(x, w(7, 'light') - .02, 88, 0.025, dec=2.6, p=.3)
+    whoosh(x, w(7, 'crossed'), 2.4, 0.06, 300, 5000, 0, 0)
+    # 08  darkness — nothing but sub — then wind gathers, ignitions ring, a flare wipe
+    swell(x, w(8, 'gravity') - .3, w(8, 'lit') + .1, 50, 320, 0.15, .9, 1.4)
+    boom(x, w(8, 'lit') - .1, 0.35, f0=60, f1=38, dec=1.2, air=.3)
+    for i, (dt, m) in enumerate(((-.08, 76), (.16, 79), (.3, 83), (.42, 81), (.58, 86), (.7, 84))):
+        bell(x, w(8, 'lit') + dt, m, 0.045 if i == 0 else 0.025, dec=2.6, p=(i % 3 - 1) * .5)
+    whoosh(x, S[8] - .45, .75, 0.09, 1200, 9000, -.6, .6)
+    # 09  a star: churning rumble, pressure rising to its death, burst, debris shimmer
+    n = int((w(9, 'died') + .3 - S[8]) * SR)
+    rumble = filt(noise(n), lo=30, hi=180) * shape(n, [0, .15, 1], [0, .6, 1])
+    place(x, rumble * 0.25, S[8])
+    for i, el in enumerate(('new', 'elements', 'and')):
+        bell(x, w(9, el) + .05, [69, 72, 76][i], 0.02, dec=1.2, p=(i - 1) * .4)
+    riser(x, w(9, 'died') - 1.0, w(9, 'scattered') - .05, 40, 160, 0.10, lo=80, hi=3000)
+    boom(x, w(9, 'scattered') - .05, 0.75, f0=80, f1=26, dec=2.0, air=.8, airhi=4000)
+    crackle(x, w(9, 'scattered'), w(9, 'scattered') + 2.4, 220, 0.25, 2500, 11000)
+    swell(x, w(9, 'scattered'), S[9] + .3, 3000, 12000, 0.04, .1)
+    glass(x, w(9, 'us') - .1, 84, 0.025, dec=1.8)  # the ember
+    # 10  galaxy: wide airy shimmer, slow whoosh on the pull back and push in
+    swell(x, S[9], S[10] + .3, 4000, 14000, 0.035, .5)
+    whoosh(x, S[9] + .2, 2.6, 0.05, 150, 1500, -.4, .4)
+    whoosh(x, w(10, 'galaxies') - .2, 1.6, 0.05, 300, 3000, .5, -.5)
+    # 11  a world: disk hiss, molten crackle, then the sea, and the dive into the storm
+    swell(x, S[10], w(11, 'one', 1) + .4, 2500, 9000, 0.025, .4)
+    crackle(x, w(11, 'one', 1) - .2, w(11, 'world') + .6, 120, 0.2, 300, 2500)
+    n = int((S[11] - w(11, 'liquid') + .4) * SR)
+    sea = filt(noise(n), lo=150, hi=1800) * (0.6 + 0.4 * np.sin(2 * np.pi * 0.35 * np.arange(n) / SR)) * shape(n, [0, .3, 1], [0, 1, .6])
+    place(x, sea * 0.07, w(11, 'liquid'))
+    bell(x, w(11, 'water'), 79, 0.025, dec=1.5)
+    whoosh(x, S[11] - 1.0, 1.3, 0.09, 200, 4000, 0, 0)
+    # 12  life: muffled water, bubbles, warm pulses as the membrane forms and divides
+    swell(x, S[11], S[12] + .3, 40, 380, 0.13, .3, 1.0)
+    for _ in range(36):
+        bubble(x, S[11] + .2 + rng.random() * (S[12] - S[11] - .4), 0.025, rng.random() * 1.4 - .7)
+    heartbeat(x, w(12, 'life') - .1, 0.3)
+    heartbeat(x, w(12, 'and') + .05, 0.3)
+    bell(x, w(12, 'kept') + .1, 76, 0.02, dec=1.4)
+    # 13  nervous systems: touch → pulse → reply, then a remembered pattern, then motion
+    t = w(13, 'sensation')
+    tick(x, t + .05, 0.12, 3000, .006, -.5); tick(x, t + .45, 0.09, 3600, .005, .1); tick(x, t + .8, 0.07, 4200, .005, .5)
+    for i, t0 in enumerate(np.arange(w(13, 'memory') - .1, w(13, 'movement') - .2, 0.14)):
+        bell(x, t0, [76, 79, 83, 79, 76, 83, 88][i % 7], 0.012, dec=.6, p=np.sin(i * 1.7) * .6)
+    whoosh(x, w(13, 'movement') - .2, 1.4, 0.07, 250, 3500, -.7, .7)
+    # 14  minds: each field sounds its own tone; three memory flashes; the plunge into the eye
+    for i, word in enumerate(('fear', 'trust', 'grief', 'joy', 'imagine')):
+        glass(x, w(14, word), [64, 69, 62, 74, 79][i], 0.04, dec=1.8, p=(i - 2) * .3)
+    for i in range(3):
+        swell(x, w(14, 'imagine') + .24 + i * .27, w(14, 'imagine') + .24 + i * .27 + .25, 1500, 10000, 0.05, .2)
+    whoosh(x, w(14, 'why') - .4, 1.6, 0.09, 150, 5000, 0, 0)
+    # 15  the next question: a soft shimmer as the outline is traced, the bush unfolding, then one pure tone
+    swell(x, w(15, 'peak') - .9, w(15, 'peak') + .4, 3000, 12000, 0.03, .7)
+    for i, t0 in enumerate(np.arange(w(15, 'but') + .1, w(15, 'line') + .4, 0.09)):
+        tick(x, t0, 0.015, 3200 + (i * 431) % 3000, .004, np.sin(i * 2.3) * .8)
+    n = int((88.9 - w(15, 'what')) * SR); tt = np.arange(n) / SR
+    tone = sum(a * np.sin(2 * np.pi * note(m) * tt) for m, a in ((81, 1), (88, .35), (93, .15)))
+    place(x, tone * shape(n, [0, .25, .8, 1], [0, 1, .8, 0]) * 0.03, w(15, 'what'))
+    x *= envT([0, 89.0, 89.42, 90], [1, 1, 0, 0])
+    return x
+
+
+def load_wav(p):
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-f", "f32le", "-ac", "1", "-ar", str(SR), "-"], capture_output=True, check=True).stdout
+    y = np.frombuffer(raw, np.float32).astype(np.float64)
+    out = np.zeros(N); out[: min(N, len(y))] = y[:N]
+    return out
+
+
+def write(path, st):
+    data = np.clip(st.T, -1, 1).astype(np.float32).tobytes()
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ac", "2", "-ar", str(SR), "-i", "-", "-c:a", "pcm_s24le", str(path)], input=data, check=True)
+
+
+def rms_db(x):
+    return 20 * np.log10(np.sqrt(np.mean(x ** 2)) + 1e-12)
+
+
+if __name__ == "__main__":
+    OUT.mkdir(parents=True, exist_ok=True)
+    vo = load_wav(ROOT / "narration" / "veda" / "narration_final.wav")
+    score = build_score()
+    sfx = build_sfx()
+    # one shared space: long hall on the score, a shorter one on effects
+    score = score * 0.75 + reverb(score, 5.5, 3000, seed=1) * 0.55
+    sfx = sfx * 0.8 + reverb(sfx, 3.2, 4500, seed=2) * 0.4
+    vo_st = np.stack([vo, vo]) * 0.92 + reverb(np.stack([vo, vo]), 1.6, 5000, seed=4) * 0.06
+    # duck music and effects under the voice (smooth envelope follower, ~8 dB / ~4 dB)
+    k = int(0.18 * SR)
+    e = np.convolve(np.abs(vo), np.ones(k) / k, mode="same")
+    e = np.convolve(e, np.ones(k) / k, mode="same")
+    v = np.clip(e / 0.04, 0, 1)
+    score_d, sfx_d = score * (1 - 0.6 * v), sfx * (1 - 0.35 * v)
+    vpk = np.max(np.abs(vo_st))
+    vo_st *= 0.80 / vpk
+    score_d *= 0.30 / np.max(np.abs(score_d))
+    sfx_d *= 0.62 / np.max(np.abs(sfx_d))
+    mix = vo_st + score_d + sfx_d
+    # gentle soft-clip bus limiter
+    mix = np.tanh(mix * 1.1) / np.tanh(1.1)
+    mix *= 0.93 / np.max(np.abs(mix))
+    mix[:, int(round(89.5 * SR)):] = 0.0
+    write(OUT / "score.wav", score_d); write(OUT / "sfx.wav", sfx_d); write(OUT / "mix.wav", mix)
+    print(f"voice {rms_db(vo_st):.1f} dB rms, score {rms_db(score_d):.1f}, sfx {rms_db(sfx_d):.1f}, mix peak {np.max(np.abs(mix)):.3f}")
+    print("scene starts", [round(s, 2) for s in S])
