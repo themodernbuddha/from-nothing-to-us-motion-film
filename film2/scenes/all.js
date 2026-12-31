@@ -65,7 +65,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
   const tImp = tNo - 0.10;                     // the implosion lands on "nothing"
   // continuous zoom: z counts worlds passed; it starts fast, breathes on the first image, then accelerates
   const zoom = (t) => 0.16 + 0.42 * t + 4.35 * Math.pow(FILM.clamp((t - 0.42) / (tImp - 0.42)), 1.35);
-  const cam = (t) => { const k = FILM.easeOut(ss(tAnd, tUs + 0.3, t)), e = Math.pow(FILM.clamp((t - (D - 0.27)) / 0.27), 2.2); // settle on the face, then dash into its eye
+  const cam = (t) => { const k = 0.8 * FILM.easeOut(ss(tAnd, tUs + 0.1, t)) + 0.2 * ss(tAnd, D - 0.2, t), e = Math.pow(FILM.clamp((t - (D - 0.27)) / 0.27), 2.2); // settle on the face, then dash into its eye
     return FILM.camera([L(0.05 * (1 - k), -0.106, e), L(-0.06, 0.028, e), L(L(3.1, 2.45, k), 0.42, e)], [L(0, -0.106, e), L(-0.13, 0.028, e), 0], 30); };
   const Hd = FILM.pts('head');
   FILM.scene(0, {
@@ -108,7 +108,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
     mb: (t) => (t < 0.8 ? 5 : t < tImp ? 12 : 1), shutter: 0.75,
     draw(ctx, t) {
       // one phrase at a time, large enough to read with the sound off
-      const P = [['HOW DID', C.w('how') - 0.06, tAll - 0.05, 104], ['EVERYTHING', tAll - 0.05, C.w('come') - 0.03, 132], ['COME FROM', C.w('come') - 0.03, tImp - 0.02, 104], ['NOTHING', tNo + 0.02, tAnd - 0.06, 60], ['AND BECOME', tAnd + 0.04, tUs - 0.05, 84], ['US?', tUs - 0.05, D + 1, 132]];
+      const P = [['HOW DID', C.w('how') - 0.06, tAll - 0.05, 104], ['EVERYTHING', tAll - 0.05, C.w('come') - 0.03, 132], ['COME FROM', C.w('come') - 0.03, tImp - 0.02, 104], ['NOTHING', tNo + 0.02, tAnd - 0.06, 60], ['AND BECOME', tAnd + 0.04, tUs - 0.05, 84], ['US?', tUs - 0.05, D + 1, 140]];
       for (const [s, a, b, size] of P) {
         if (t < a || t >= b) continue;
         const k = FILM.easeOut(FILM.clamp((t - a) / 0.16)), out = 1 - ss(b - 0.05, b, t), hush = s === 'NOTHING';
@@ -1150,7 +1150,7 @@ vec3 scene(vec2 p,vec2 uv){
         uEye: ss(tWhy - 0.25, tWhy - 0.02, t), uThink: ss(0.0, tM + 0.35, t) * (1 - k), uTint: col, uS: state(t), uBorn: FILM.easeOut(ss(tAble - 0.1, W[0] + 0.1, t)), uGone: FILM.easeIn(ss(tAnd - 0.12, tWhy - 0.05, t)), uSrc: src.slice(0, 3), uCC: CC, uEnd: ss(D - 0.10, D, t), uTurn: k,
       };
     },
-    layers: [{ n: Hd.length / 8, mb: (t) => (t > D - 0.4 ? 14 : t > tAnd - 0.1 ? 4 : 1), shutter: 0.8, gen: (i) => Hd.subarray(i * 8, i * 8 + 8), glsl: FILM.GLSL_PC },
+    layers: [{ n: Hd.length / 8, mb: (t) => (t > D - 0.4 ? 14 : t > tAnd - 0.25 ? 14 : 1), shutter: 0.8, gen: (i) => Hd.subarray(i * 8, i * 8 + 8), glsl: FILM.GLSL_PC },
       FILM.eyeLayer((t) => (t > D - 0.4 ? 14 : 1)), {
         n: links.length * 34, gen: (i, Q) => { const [a, b] = links[Math.floor(i / 34)], u = ((i % 34) + Q()) / 34; return [L(a[0], b[0], u), L(a[1], b[1], u), L(a[2], b[2], u), u, Math.floor(i / 34) * 0.618 % 1, Q(), Q(), 0]; },
         glsl: `

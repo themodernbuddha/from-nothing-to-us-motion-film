@@ -214,7 +214,8 @@ def heartbeat(buf, t0, amp, f=52):
 def build_score():
     s = np.zeros((2, N))
     # sub drone: present from the first frame, breathes with the story, gone before the silent tail
-    dr = envT([0, 2.18, 2.26, 3.24, 3.36, 9.9, 10.2, 16, 38, 39.8, 41, 52, 62, 79, 86, 89.0, 89.4], [.75, 1.0, .02, .02, .8, .55, .3, .85, .9, .35, .6, .9, .75, .6, .5, .2, 0])
+    imp, tand = w(1, 'nothing') - .10, w(1, 'and')
+    dr = envT([0, imp - .07, imp + .01, tand - .04, tand + .08, S[2] - .1, 10.2, 16, 38, 39.8, 41, 52, 62, 79, 86, 89.0, 89.4], [.75, 1.0, .02, .02, .8, .55, .3, .85, .9, .35, .6, .9, .75, .6, .5, .2, 0])
     for m, a in ((26, 1.0), (38, .55), (45, .3), (50, .12)):
         ph = rng.random() * 6
         y = np.sin(2 * np.pi * note(m) * T + ph + 0.4 * np.sin(2 * np.pi * 0.05 * T))
@@ -414,11 +415,12 @@ def voice(src):
 def build(which):
     global rng
     rng = np.random.default_rng({"score": 11, "sfx": 22}[which])
+    imp, tand = w(1, 'nothing') - .10, w(1, 'and')
     if which == "score":
         s = build_score()
-        return s * 0.75 + reverb(s, 5.5, 3000, seed=1) * 0.55 * envT([0, 2.2, 2.32, 3.2, 3.3, 90], [1, 1, .12, .12, 1, 1])
+        return s * 0.75 + reverb(s, 5.5, 3000, seed=1) * 0.55 * envT([0, imp - .05, imp + .07, tand - .08, tand + .02, 90], [1, 1, .12, .12, 1, 1])
     x = build_sfx()
-    return x * 0.8 + reverb(x, 3.2, 4500, seed=2) * 0.4 * envT([0, 2.25, 2.4, 3.2, 3.3, 90], [1, 1, .25, .2, 1, 1])
+    return x * 0.8 + reverb(x, 3.2, 4500, seed=2) * 0.4 * envT([0, imp, imp + .15, tand - .08, tand + .02, 90], [1, 1, .25, .2, 1, 1])
 
 
 def finish(score, sfx, src):

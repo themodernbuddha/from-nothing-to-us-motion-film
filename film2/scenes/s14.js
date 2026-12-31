@@ -29,7 +29,7 @@
         uEye: ss(tWhy - 0.25, tWhy - 0.02, t), uThink: ss(0.0, tM + 0.35, t) * (1 - k), uTint: col, uS: state(t), uBorn: FILM.easeOut(ss(tAble - 0.1, W[0] + 0.1, t)), uGone: FILM.easeIn(ss(tAnd - 0.12, tWhy - 0.05, t)), uSrc: src.slice(0, 3), uCC: CC, uEnd: ss(D - 0.10, D, t), uTurn: k,
       };
     },
-    layers: [{ n: Hd.length / 8, mb: (t) => (t > D - 0.4 ? 14 : t > tAnd - 0.1 ? 4 : 1), shutter: 0.8, gen: (i) => Hd.subarray(i * 8, i * 8 + 8), glsl: FILM.GLSL_PC },
+    layers: [{ n: Hd.length / 8, mb: (t) => (t > D - 0.4 ? 14 : t > tAnd - 0.25 ? 14 : 1), shutter: 0.8, gen: (i) => Hd.subarray(i * 8, i * 8 + 8), glsl: FILM.GLSL_PC },
       FILM.eyeLayer((t) => (t > D - 0.4 ? 14 : 1)), {
         n: links.length * 34, gen: (i, Q) => { const [a, b] = links[Math.floor(i / 34)], u = ((i % 34) + Q()) / 34; return [L(a[0], b[0], u), L(a[1], b[1], u), L(a[2], b[2], u), u, Math.floor(i / 34) * 0.618 % 1, Q(), Q(), 0]; },
         glsl: `
