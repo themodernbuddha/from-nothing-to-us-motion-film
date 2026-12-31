@@ -105,7 +105,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
   return clip;
 }`,
     }, FILM.eyeLayer((t) => (t > D - 0.25 ? 18 : 1))],
-    mb: (t) => (t < tImp ? 5 : 1), shutter: 0.75,
+    mb: (t) => (t < 0.8 ? 5 : t < tImp ? 12 : 1), shutter: 0.75,
     draw(ctx, t) {
       // one phrase at a time, large enough to read with the sound off
       const P = [['HOW DID', C.w('how') - 0.06, tAll - 0.05, 104], ['EVERYTHING', tAll - 0.05, C.w('come') - 0.03, 132], ['COME FROM', C.w('come') - 0.03, tImp - 0.02, 104], ['NOTHING', tNo + 0.02, tAnd - 0.06, 60], ['AND BECOME', tAnd + 0.04, tUs - 0.05, 84], ['US?', tUs - 0.05, D + 1, 132]];
@@ -113,12 +113,13 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
         if (t < a || t >= b) continue;
         const k = FILM.easeOut(FILM.clamp((t - a) / 0.16)), out = 1 - ss(b - 0.05, b, t), hush = s === 'NOTHING';
         ctx.save(); ctx.translate(960, hush ? 676 : s === 'US?' ? 985 : 930); const sc = hush ? 1 : L(1.35, 1 + 0.12 * (t - a), k); ctx.scale(sc, sc);
-        if (!hush) FILM.dot(ctx, 0, -size * 0.35, size * 4.2, '0,0,0', 0.55 * k * out);
+        if (!hush) { ctx.save(); ctx.scale(2.1, 0.8); FILM.dot(ctx, 0, -size * 0.45, size * 2.6, '0,0,0', 0.94 * k * out); ctx.restore(); }
+        if (!hush) { ctx.save(); ctx.font = `400 ${size}px Sora`; ctx.letterSpacing = `${size * 0.16}px`; ctx.textAlign = 'left'; ctx.fillStyle = `rgba(0,0,0,${0.7 * k * out})`; ctx.shadowColor = `rgba(0,0,0,${k * out})`; const w = FILM.textWidth(ctx, s, { size, weight: 400, track: 0.16 }); for (const b of [46, 22, 22, 9]) { ctx.shadowBlur = b * FILM.scale; ctx.fillText(s, -w / 2, 0); } ctx.restore(); }
         FILM.text(ctx, s, 0, 0, { size, weight: hush ? 200 : 400, track: hush ? L(0.9, 0.62, k) : 0.16, align: 'center', alpha: (hush ? 0.85 * ss(a, a + 0.25, t) : k) * out, color: '255,250,242', glow: hush ? 10 : 26 });
         ctx.restore();
       }
     },
-    overGain: 1.5, overOcc: 0.8,
+    overGain: 1.5, overOcc: 1,
     glsl: `
 // ---- the nested worlds. q is centred, |q|~1 at the screen edge; each leaves a dark or bright heart for the next
 vec3 wIris(vec2 q,float t){
@@ -350,10 +351,11 @@ vec3 scene(vec2 p,vec2 uv){
   col+=rgb(255,235,215)*exp(-pow((r-uFront*1.05)/.012,2.))*1.6*exp(-t*3.2);
   // core: white, shrinking and cooling
   float cr=mix(.17,.035,ss(0.,2.4,t));
-  col+=mix(vec3(1.,.98,1.),rgb(190,210,255),uCool)*(5.*exp(-r*r/(cr*cr*.35))*mix(1.,.22,uCool)+.55*exp(-r/(cr*1.6))*mix(1.,.45,uCool));
+  col+=mix(vec3(1.,.98,1.),rgb(190,210,255),uCool)*(5.*exp(-r*r/(cr*cr*.35))*mix(1.,.22,uCool));
+  col+=mix(rgb(96,120,255),rgb(190,210,255),ss(0.,1.,t))*.55*exp(-r/(cr*1.6))*mix(1.,.45,uCool);
   float ray=pow(vnoise3(vec3(dir*22.,t*1.2)),6.)*1.8+pow(vnoise3(vec3(dir*60.,t*2.)),8.)*2.;
   col+=rgb(170,205,255)*ray*exp(-r*1.8)*(.35+uKick*3.)*ins;
-  col+=vec3(.75,.85,1.)*uKick*uKick*.5;
+  col+=vec3(.75,.85,1.)*uKick*uKick*.10;
   return col*mix(1.,.62,uCool);
 }`,
     post: (t) => ({ bloom: 0.95, thr: 0.85, expo: 0.92, grain: 0.028, vig: 0.62, streak: 0.9 * Math.exp(-Math.max(t, 0) * 2.2), sthr: 2.6, ca: 0.014 * Math.exp(-Math.max(t, 0) * 2.5), sat: 1.06 }),

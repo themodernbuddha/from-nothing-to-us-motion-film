@@ -216,7 +216,7 @@ FILM.init = (scale = 1) => {
     o=vec4(c*.25,1.);}`);
   mk('blur', `uniform sampler2D S; uniform vec2 dir; void main(){vec3 c=texture(S,vUv).rgb*.2270;
     c+=(texture(S,vUv+dir*1.3846).rgb+texture(S,vUv-dir*1.3846).rgb)*.3162;c+=(texture(S,vUv+dir*3.2308).rgb+texture(S,vUv-dir*3.2308).rgb)*.0703;o=vec4(c,1.);}`);
-  mk('fin', `uniform sampler2D S,B1,B2,B3,B4,B5,ST,CAP; uniform float bloom,expo,grain,vig,ca,streak,sat,fade,seed; uniform vec3 tint,lift; uniform vec2 res;
+  mk('fin', `uniform sampler2D S,B1,B2,B3,B4,B5,ST,CAP; uniform float capA,bloom,expo,grain,vig,ca,streak,sat,fade,seed; uniform vec3 tint,lift; uniform vec2 res;
     float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
     vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
     void main(){vec2 d=vUv-.5;vec3 c;
@@ -228,7 +228,7 @@ FILM.init = (scale = 1) => {
       c=pow(aces(c*.82),vec3(1./2.2));
       vec2 g=vUv*res;float L=dot(c,vec3(.3,.6,.1));float n=(h(floor(g)+seed*vec2(7.1,3.3))+h(floor(g*.5)+seed*vec2(1.7,9.1))-1.);
       c+=n*grain*(.35+.9*sqrt(L)*(1.-.6*L));c*=fade;
-      vec4 k=texture(CAP,vUv);c=c*(1.-k.a)+k.rgb;
+      vec4 k=texture(CAP,vUv)*capA;c=c*(1.-k.a)+k.rgb;
       c+=(h(g+seed)-.5)/255.;o=vec4(fade<=0.?vec3(0.):clamp(c,0.,1.),1.);}`);
   const w = FILM.w, h = FILM.h, T = (FILM.T = { P: target(w, h), F: target(w, h), F2: target(w / 2, h / 2), A: target(w, h), B: target(w, h), C: target(w, h), bl: [], st: [target(w / 4, h / 2), target(w / 4, h / 2)] });
   for (let i = 1; i <= 5; i++) T.bl.push([target(w >> i, h >> i), target(w >> i, h >> i)]);
@@ -265,9 +265,10 @@ FILM.render = (frame, opts = {}) => {
   } else { gl.bindFramebuffer(gl.FRAMEBUFFER, st[0].f); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
   // captions, crisp, after grading
   const c = FILM.capCtx; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, FILM.w, FILM.h); c.save(); c.scale(FILM.scale, FILM.scale);
-  if (!opts.noCaptions) FILM.drawCaptions(c, frame / FILM.FPS);
+  const capA = opts.noCaptions ? 0 : FILM.drawCaptions(c, frame / FILM.FPS);
   c.restore(); upload(FILM.capTex, FILM.cap);
   FILM.pass(FILM.P.fin, null, { S: src.t, B1: T.bl[0][0].t, B2: T.bl[1][0].t, B3: T.bl[2][0].t, B4: T.bl[3][0].t, B5: T.bl[4][0].t, ST: st[0].t, CAP: FILM.capTex }, (u) => {
+    gl.uniform1f(u.capA, capA);
     for (const k of ['bloom', 'expo', 'grain', 'vig', 'ca', 'streak', 'sat', 'fade']) gl.uniform1f(u[k], post[k]);
     gl.uniform3fv(u.tint, post.tint); gl.uniform3fv(u.lift, post.lift); gl.uniform2f(u.res, 1920, 1080); gl.uniform1f(u.seed, (frame * 13) % 977);
   });
@@ -298,14 +299,17 @@ FILM.dot = (ctx, x, y, r, col, a) => {
   let s = sprites[col]; if (!s) { s = sprites[col] = document.createElement('canvas'); s.width = s.height = 128; const c = s.getContext('2d'), g = c.createRadialGradient(64, 64, 0, 64, 64, 64); for (let i = 0; i <= 10; i++) { const u = i / 10; g.addColorStop(u, `rgba(${col},${Math.exp(-u * u * 5) * (1 - u * u)})`); } c.fillStyle = g; c.fillRect(0, 0, 128, 128); }
   const p = ctx.globalAlpha; ctx.globalAlpha = p * Math.min(1, a); ctx.drawImage(s, x - r, y - r, 2 * r, 2 * r); ctx.globalAlpha = p;
 };
+// draws the current caption at full strength and returns its fade, which the final pass applies
 FILM.drawCaptions = (ctx, t) => {
+  let fade = 0;
   for (const c of FILM.CUES.captions) {
     if (c.hide || t < c.t0 || t > c.t1) continue;
-    const a = Math.min(FILM.ss(c.t0, c.t0 + 0.12, t), 1 - FILM.ss(c.t1 - 0.12, c.t1, t));
-    ctx.save(); ctx.globalAlpha = a; ctx.font = '400 40px Sora'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.letterSpacing = '0.4px';
-    ctx.shadowColor = 'rgba(0,0,0,.85)'; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 30 * FILM.scale; ctx.fillText(c.text, 960, 985); ctx.shadowBlur = 9 * FILM.scale; ctx.fillText(c.text, 960, 985);
+    fade = Math.min(FILM.ss(c.t0, c.t0 + 0.12, t), 1 - FILM.ss(c.t1 - 0.12, c.t1, t));
+    ctx.save(); ctx.font = '400 40px Sora'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.letterSpacing = '0.4px';
+    ctx.shadowColor = 'rgba(0,0,0,.95)'; ctx.fillStyle = 'rgba(0,0,0,.8)'; for (const b of [44, 26, 26, 10, 10]) { ctx.shadowBlur = b * FILM.scale; ctx.fillText(c.text, 960, 985); }
     ctx.shadowBlur = 0; ctx.fillStyle = '#f7f3ea'; ctx.fillText(c.text, 960, 985); ctx.restore();
   }
+  return fade;
 };
 // baked point clouds: x y z curvature nx ny nz random
 FILM.pts = (name) => { const b = atob(window.DATA[name]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Float32Array(u.buffer); };

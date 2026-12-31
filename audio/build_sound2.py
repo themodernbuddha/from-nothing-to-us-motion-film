@@ -271,7 +271,7 @@ def build_sfx():
     imp, tand, tus = w(1, 'nothing') - .10, w(1, 'and'), w(1, 'us')
     boom(x, 0.0, 0.62, f0=74, f1=30, dec=1.1, air=0.5, airhi=2600)
     swell(x, 0.0, 0.9, 1500, 9000, 0.10, .05, 1.0)
-    riser(x, 0.35, imp, 55, 660, 0.30, lo=140, hi=9000)
+    riser(x, 0.35, imp, 55, 660, 0.52, lo=140, hi=9000)
     zt = np.arange(0, imp, .002)
     zz = .16 + .42 * zt + 4.35 * np.clip((zt - .42) / (imp - .42), 0, 1) ** 1.35     # same zoom curve as scenes/s01.js
     for i in range(1, 6):

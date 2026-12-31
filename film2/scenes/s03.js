@@ -62,10 +62,11 @@ vec3 scene(vec2 p,vec2 uv){
   col+=rgb(255,235,215)*exp(-pow((r-uFront*1.05)/.012,2.))*1.6*exp(-t*3.2);
   // core: white, shrinking and cooling
   float cr=mix(.17,.035,ss(0.,2.4,t));
-  col+=mix(vec3(1.,.98,1.),rgb(190,210,255),uCool)*(5.*exp(-r*r/(cr*cr*.35))*mix(1.,.22,uCool)+.55*exp(-r/(cr*1.6))*mix(1.,.45,uCool));
+  col+=mix(vec3(1.,.98,1.),rgb(190,210,255),uCool)*(5.*exp(-r*r/(cr*cr*.35))*mix(1.,.22,uCool));
+  col+=mix(rgb(96,120,255),rgb(190,210,255),ss(0.,1.,t))*.55*exp(-r/(cr*1.6))*mix(1.,.45,uCool);
   float ray=pow(vnoise3(vec3(dir*22.,t*1.2)),6.)*1.8+pow(vnoise3(vec3(dir*60.,t*2.)),8.)*2.;
   col+=rgb(170,205,255)*ray*exp(-r*1.8)*(.35+uKick*3.)*ins;
-  col+=vec3(.75,.85,1.)*uKick*uKick*.5;
+  col+=vec3(.75,.85,1.)*uKick*uKick*.10;
   return col*mix(1.,.62,uCool);
 }`,
     post: (t) => ({ bloom: 0.95, thr: 0.85, expo: 0.92, grain: 0.028, vig: 0.62, streak: 0.9 * Math.exp(-Math.max(t, 0) * 2.2), sthr: 2.6, ca: 0.014 * Math.exp(-Math.max(t, 0) * 2.5), sat: 1.06 }),
