@@ -57,7 +57,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
         const k = FILM.easeOut(FILM.clamp((t - a) / 0.16)), out = 1 - ss(b - 0.05, b, t), hush = s === 'NOTHING';
         ctx.save(); ctx.translate(960, hush ? 676 : s === 'US?' ? 985 : 930); const sc = hush ? 1 : L(1.35, 1 + 0.12 * (t - a), k); ctx.scale(sc, sc);
         if (!hush) { ctx.save(); ctx.scale(2.1, 0.8); FILM.dot(ctx, 0, -size * 0.45, size * 2.6, '0,0,0', 0.94 * k * out); ctx.restore(); }
-        if (!hush) { ctx.save(); ctx.font = `400 ${size}px Sora`; ctx.letterSpacing = `${size * 0.16}px`; ctx.textAlign = 'left'; ctx.fillStyle = `rgba(0,0,0,${0.7 * k * out})`; ctx.shadowColor = `rgba(0,0,0,${k * out})`; const w = FILM.textWidth(ctx, s, { size, weight: 400, track: 0.16 }); for (const b of [46, 22, 22, 9]) { ctx.shadowBlur = b * FILM.scale; ctx.fillText(s, -w / 2, 0); } ctx.restore(); }
+        if (!hush) { const w = FILM.textWidth(ctx, s, { size, weight: 400, track: 0.16 }); ctx.save(); ctx.font = `400 ${size}px Sora`; ctx.letterSpacing = `${size * 0.16}px`; ctx.textAlign = 'left'; ctx.fillStyle = `rgba(0,0,0,${0.7 * k * out})`; ctx.shadowColor = `rgba(0,0,0,${k * out})`; for (const b of [46, 22, 22, 9]) { ctx.shadowBlur = b * FILM.scale; ctx.fillText(s, -w / 2, 0); } ctx.restore(); }
         FILM.text(ctx, s, 0, 0, { size, weight: hush ? 200 : 400, track: hush ? L(0.9, 0.62, k) : 0.16, align: 'center', alpha: (hush ? 0.85 * ss(a, a + 0.25, t) : k) * out, color: '255,250,242', glow: hush ? 10 : 26 });
         ctx.restore();
       }
