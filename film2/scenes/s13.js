@@ -5,17 +5,30 @@
   const C = FILM.cue(12), D = C.dur, ss = FILM.ss, win = FILM.win, M = FILM.m4;
   const tSen = C.w('sensation'), tMem = C.w('memory'), tMov = C.w('movement'), R = FILM.rng(1313);
   // the nerve: a branching tree; each segment knows its distance from the root
-  const segs = [], root = FILM.pick([-0.50, -0.10], [0.03, -0.40]); let tip = null;
-  (function grow(x, y, a, len, d, dist, main) {
-    const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len; segs.push([x, y, x2, y2, d, dist, dist + len, main ? 1 : 0]);
-    if (d >= 7) { if (main) tip = [x2, y2, dist + len]; return; }
-    const n = R() < 0.25 && d > 1 ? 3 : 2; for (let k = 0; k < n; k++) grow(x2, y2, a + (k - (n - 1) / 2) * (0.62 + 0.25 * R()) + (R() - 0.5) * 0.3 + (main && k === n - 1 ? 0.02 : 0), len * (0.76 + 0.12 * R()), d + 1, dist + len, main && k === n - 1);
-  })(root[0], root[1], FILM.pick(0.06, 1.62), 0.20, 0, 0, true);
+  const segs = [], root = FILM.pick([-0.50, -0.10], [0.03, -0.40]), goal = FILM.pick([0.40, 0.17], [0.16, 0.36]); let tip = null;
+  (function grow(x, y, a, len, d, dist, from) {
+    const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len, me = segs.push([x, y, x2, y2, d, dist, dist + len, 0, from]) - 1;
+    if (d >= 7) return;
+    const n = R() < 0.25 && d > 1 ? 3 : 2; for (let k = 0; k < n; k++) grow(x2, y2, a + (k - (n - 1) / 2) * (0.62 + 0.25 * R()) + (R() - 0.5) * 0.3, len * (0.76 + 0.12 * R()), d + 1, dist + len, me);
+  })(root[0], root[1], FILM.pick(0.06, 1.62), 0.20, 0, 0, -1);
+  // the tip that will be touched, and the path its signal takes home
+  { let b = 1e9, s = null; for (const q of segs) { const g = Math.hypot(q[2] - goal[0], q[3] - goal[1]); if (q[4] >= 7 && g < b) { b = g; s = q; } } tip = [s[2], s[3], s[6]]; for (; s; s = segs[s[8]]) s[7] = 1; }
   const lenAll = tip[2], pts = [];
   for (const s of segs) { const n = Math.ceil(Math.hypot(s[2] - s[0], s[3] - s[1]) * 620 * (1.7 - s[4] * 0.13)); for (let k = 0; k < n; k++) { const u = (k + R()) / n, w = 0.0062 * Math.pow(0.72, s[4]); pts.push([s[0] + (s[2] - s[0]) * u + FILM.gauss(R) * w, s[1] + (s[3] - s[1]) * u + FILM.gauss(R) * w, s[5] + (s[6] - s[5]) * u, s[4], R(), s[7], R(), R()]); } }
   // the fish: a tapered body with fins; the head points it will become, with their light worked out in advance
-  const Hd = FILM.pts('head'), pose = FILM.headPose(0), eye = FILM.headCam.eye, NF = 26000;
-  const fish = (Q) => { const u = Q(); if (u < 0.76) { const s = Math.pow(Q(), 0.9), a = Q() * 6.2832, r = 0.108 * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.62)), 0.85) * (1 - 0.35 * s) + 0.006; return [0.40 - s * 0.72, r * Math.sin(a) * (Math.abs(Math.sin(a)) ** 0.25), Math.cos(a)]; } if (u < 0.91) { const k = Q(), v = (Q() * 2 - 1); return [-0.31 - 0.17 * k * (0.55 + 0.45 * Math.abs(v)), v * (0.03 + 0.13 * k), 0.2]; } if (u < 0.965) { const k = Q(); return [0.10 - 0.24 * k, 0.115 + 0.075 * Math.sin(Math.PI * k) * Q(), 0.2]; } const k = Q(); return [0.12 - 0.13 * k, -0.07 - 0.09 * k * Q(), 0.6]; };
+  const Hd = FILM.pts('head'), pose = FILM.headPose(0), eye = FILM.headCam.eye, NF = 60000, step = Math.floor(Hd.length / 8 / NF) * 8;
+  const near = new Map(), cell = (c) => Math.round((c[0] / c[3]) * 240) * 1000 + Math.round((c[1] / c[3]) * 135), put = (k) => M.apply(FILM.headCam.vp, M.apply(pose, [Hd[k], Hd[k + 1], Hd[k + 2]]));
+  for (let k = 0; k < Hd.length; k += 8) { const c = put(k), q = cell(c); if (!(near.get(q) < c[3])) near.set(q, c[3]); }
+  const rad = (s) => 0.108 * Math.pow(Math.max(Math.sin(Math.PI * Math.pow(s, 0.62)), 0), 0.85) * (1 - 0.35 * s) + 0.006, ray = (k, n, Q) => (Math.floor(k * n) + 0.5 + (Q() - 0.5) * 0.4) / n;
+  const fish = (Q) => { // body, tail, back fin, side fin, belly fin; fins are drawn as rays that grow out of the body's own outline
+    const u = Q();
+    if (u < 0.72) { const s = Math.pow(Q(), 0.9), a = Q() * 6.2832, r = rad(s); return [0.40 - s * 0.72, r * Math.sin(a) * (Math.abs(Math.sin(a)) ** 0.25), Math.cos(a)]; }
+    if (u < 0.86) { const k = Q(), v = ray(Q(), 26, Q) * 2 - 1; return [-0.30 - 0.19 * k * (0.5 + 0.5 * Math.pow(Math.abs(v), 1.3)), v * (0.010 + 0.15 * Math.pow(k, 0.9)), 0.15]; }
+    const k = ray(Q(), u < 0.93 ? 22 : 13, Q), h = Math.pow(Q(), 0.8);
+    if (u < 0.93) { const s = 0.33 + 0.42 * k; return [0.40 - 0.72 * s - 0.045 * h, rad(s) * 0.96 + h * 0.088 * Math.pow(Math.sin(Math.PI * Math.pow(k * 0.94 + 0.05, 0.6)), 0.8), 0.15]; }
+    if (u < 0.975) { const s = 0.30 + 0.13 * k; return [0.40 - 0.72 * s - 0.115 * h, -rad(s) * 0.55 - h * (0.085 - 0.045 * k), 0.15]; }
+    const s = 0.66 + 0.18 * k; return [0.40 - 0.72 * s - 0.03 * h, -rad(s) * 0.95 - h * 0.045 * Math.sin(Math.PI * Math.pow(k, 0.6)), 0.15];
+  };
   FILM.scene(12, {
     view: (t) => ({ h: FILM.lerp(1.52, 1.3, ss(tMov, D, t)), y: FILM.lerp(0, 0.10, ss(tMov, D, t)) }),
     U: (t) => ({
@@ -37,8 +50,8 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
   return vec4(q.x/.8889,q.y/.5,0.,1.);
 }`,
     }, {
-      n: NF, mb: (t) => (t > tMov - 0.3 ? 12 : 1), shutter: 0.9,
-      gen: (i, Q) => { const f = fish(Q), k = Math.floor((i / NF) * (Hd.length / 8)) * 8, p = M.apply(pose, [Hd[k], Hd[k + 1], Hd[k + 2]]), n = M.apply(pose, [Hd[k + 4], Hd[k + 5], Hd[k + 6], 0]), c = M.apply(FILM.headCam.vp, p); const v = [eye[0] - p[0], eye[1] - p[1], eye[2] - p[2]], l = Math.hypot(...v), nv = (n[0] * v[0] + n[1] * v[1] + n[2] * v[2]) / l; const b = nv < -0.12 ? 0 : (0.05 + 1.2 * Math.pow(1 - Math.abs(nv), 2.2)) * Math.max(0, Math.min(1, (Hd[k + 1] + 1.02) / 0.3)); return [f[0], f[1], f[2], Q(), c[0] / c[3], c[1] / c[3], b, Q()]; },
+      n: NF, mb: (t) => (t > tMov - 0.3 ? 5 : 1), shutter: 0.9,
+      gen: (i, Q) => { const f = fish(Q), k = i * step, p = M.apply(pose, [Hd[k], Hd[k + 1], Hd[k + 2]]), n = M.apply(pose, [Hd[k + 4], Hd[k + 5], Hd[k + 6], 0]), c = M.apply(FILM.headCam.vp, p); const v = [eye[0] - p[0], eye[1] - p[1], eye[2] - p[2]], l = Math.hypot(...v), nv = (n[0] * v[0] + n[1] * v[1] + n[2] * v[2]) / l; const lam = Math.max(0, (n[0] * 0.7 + n[1] * 0.45 + n[2] * 0.6) / 1.03), rim = Math.pow(1 - Math.abs(nv), 2.2) * (0.35 + 0.65 * FILM.ss(-0.75, 0.1, n[1])), b = nv < -0.05 || c[3] > near.get(cell(c)) + 0.05 ? 0 : (0.03 + 0.5 * lam * lam + 1.05 * rim) * (Hd[k + 3] % 1) * 1.7 * FILM.ss(-0.98, -0.58, Hd[k + 1]); return [f[0], f[1], f[2], Q(), c[0] / c[3], c[1] / c[3], b, Q()]; },
       glsl: `
 vec4 particle(out float size,out vec3 col,out vec2 shape){
   size=0.;col=vec3(0.);shape=vec2(.45,0.);if(uFish<=0.)return vec4(0.);
@@ -68,8 +81,8 @@ vec3 scene(vec2 p,vec2 uv){
   // the touch: a ripple where something meets the nerve
   float e=uTouch;vec2 tp=uTip*(1.+.05*uT);float r=length(p-tp);
   if(e>-.5&&e<1.6){vec2 o=tp+vec2(.07,.055)*max(-e*2.,0.)+vec2(.004);float l=length(p-o);col+=rgb(255,214,140)*(3.*exp(-l*l/.00004)+.25*exp(-l*45.))*ss(-.5,-.3,e)*(1.-ss(.2,.7,e))*uNerve;
-    if(e>0.)for(int i=0;i<3;i++){float w=r-(e-float(i)*.10)*.42;col+=rgb(255,220,160)*step(float(i)*.10,e)*.9*exp(-w*w*26000.)*1.6*exp(-e*4.);}
-    if(e>0.)col+=rgb(255,236,200)*2.4*exp(-e*12.)*exp(-r*r/.003);}
+    if(e>0.)for(int i=0;i<3;i++){float w=r-(e-float(i)*.10)*.42;col+=rgb(255,220,160)*step(float(i)*.10,e)*(1.1*exp(-w*w*160000.)+.10*exp(-abs(w)*60.))*exp(-e*3.6)*(1.-.25*float(i));}
+    if(e>0.)col+=rgb(255,226,180)*exp(-e*10.)*(1.5*exp(-r*r/.00025)+.35*exp(-r*26.));}
   // the cell body at the root answers
   vec2 rt=uRoot*(1.+.05*uT);float l=length((p-rt)*vec2(1.,1.15));float fire=exp(-pow((e-.66)/.09,2.));
   col+=mix(rgb(40,160,170),rgb(190,255,230),fire)*(.55*exp(-l*l/.0011)+.10*exp(-l*16.))*uNerve*(1.+fire*4.);

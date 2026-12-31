@@ -215,7 +215,13 @@ def build_score():
     s = np.zeros((2, N))
     # sub drone: present from the first frame, breathes with the story, gone before the silent tail
     imp, tand = w(1, 'nothing') - .10, w(1, 'and')
-    dr = envT([0, imp - .07, imp + .01, tand - .04, tand + .08, S[2] - .1, 10.2, 16, 38, 39.8, 41, 52, 62, 79, 86, 89.0, 89.4], [.75, 1.0, .02, .02, .8, .55, .3, .85, .9, .35, .6, .9, .75, .6, .5, .2, 0])
+    dark, grav, lit, scat = w(8, 'darkness'), w(8, 'gravity'), w(8, 'lit'), w(9, 'scattered')
+    level = [(0, .75), (imp - .07, 1), (imp + .01, .02), (tand - .04, .02), (tand + .08, .8), (S[1] + 1, .5), (S[2] - .5, .25), (S[2] + .1, .95), (S[3], .75), (S[5], .85),
+             (w(7, 'light') - .1, .85), (w(7, 'light') + .9, .5), (S[7], .4), (dark - .1, .07), (grav - .05, .09), (grav + 1.1, .6), (lit, .9), (S[8] + 1, .75), (w(9, 'died'), .95),
+             (scat - .07, .4), (scat + .06, .95), (S[9] + 1, .6), (S[11], .65), (w(12, 'life'), .8), (S[12], .6), (S[13], .7), (w(14, 'why'), .85), (S[14] + .6, .45), (w(15, 'but'), .6),
+             (w(15, 'if'), .5), (w(15, 'what'), .3), (88.9, .18), (89.3, 0)]
+    assert all(a[0] < b[0] for a, b in zip(level, level[1:])), 'drone levels out of order'
+    dr = envT(*zip(*level))
     for m, a in ((26, 1.0), (38, .55), (45, .3), (50, .12)):
         ph = rng.random() * 6
         y = np.sin(2 * np.pi * note(m) * T + ph + 0.4 * np.sin(2 * np.pi * 0.05 * T))
@@ -228,8 +234,8 @@ def build_score():
         (S[4], S[5] + .5, [41, 53, 57, 60, 64], 0.85, 1900),          # 05  Fmaj7
         (S[5], S[6] + .5, [43, 50, 58, 62, 65], 0.8, 1100),           # 06  Gm (muffled plasma)
         (S[6], w(7, 'light') - .3, [45, 52, 57, 60, 64], 0.75, 1200), # 07  Am7, then opens
-        (w(7, 'light') - .3, S[7] + .6, [41, 53, 60, 64, 69], 1.0, 2600),  # 07  F(add9) as light is released
-        (w(8, 'gravity'), S[8] + 1, [38, 50, 57, 60, 65], .7, 1100),  # 08  after darkness: Dm7 returns
+        (w(7, 'light') - .3, S[7] - .1, [41, 53, 60, 64, 69], 1.0, 2600, 1.4),  # 07  F(add9) as light is released; gone by 'darkness'
+        (w(8, 'gravity') - .1, S[8] + 1, [38, 50, 57, 60, 65], .75, 1100),  # 08  after darkness: Dm7 returns
         (S[8], w(9, 'died') + .3, [46, 53, 58, 62, 65], .9, 1700),    # 09  Bb
         (w(9, 'scattered'), S[9] + 1, [48, 55, 62, 64, 67], .95, 2600),  # 09  C add9 shimmer
         (S[9], S[10] + 1, [41, 53, 60, 64, 67, 72], 1.0, 2400),       # 10  Fmaj7 — galaxy
@@ -242,10 +248,10 @@ def build_score():
         (w(15, 'but'), w(15, 'if'), [43, 55, 62, 65, 69], 0.85, 1500),  # 15  Gm11
         (w(15, 'if'), 88.6, [38, 50, 57, 64, 67, 69], 0.8, 1300),     # 15  Dsus — never resolved
     ]
-    for t0, t1, ns, a, br in chords:
-        pad(s, ns, t0, t1, 0.11 * a, att=1.8, rel=2.4, bright=br)
+    for t0, t1, ns, a, br, *rel in chords:
+        pad(s, ns, t0, t1, 0.11 * a, att=1.8, rel=rel[0] if rel else 2.4, bright=br)
     # sparse piano-like motif that returns at turning points
-    motif = [(S[3] + 1.0, [69, 72, 74]), (S[7] + 1.0, [72, 74, 77]), (S[10] + .4, [74, 77, 81]), (S[14] + .5, [69, 74, 76])]
+    motif = [(S[3] + 1.0, [69, 72, 74]), (w(8, 'gas') - .1, [72, 74, 77]), (S[10] + .4, [74, 77, 81]), (S[14] + .5, [69, 74, 76])]
     for t0, ns in motif:
         for i, m in enumerate(ns):
             bell(s, t0 + i * 0.62, m, 0.035, dec=2.2, p=(i - 1) * .3, ratios=((1, 1), (2, .3), (3, .12), (4.01, .05)))
@@ -324,6 +330,7 @@ def build_sfx():
     for i in range(6):
         bell(x, w(7, 'atoms') + i * .13, [88, 91, 86, 93, 89, 84][i], 0.012, dec=1.0, p=(i - 2.5) * .25)
     glass(x, w(7, 'light') - .05, 81, 0.05, dec=3.2); glass(x, w(7, 'light') - .02, 88, 0.025, dec=2.6, p=.3)
+    swell(x, w(7, 'light') - .04, w(7, 'light') + 2.2, 900, 9000, 0.06, .08, 1.2)      # the bright front spreading
     whoosh(x, w(7, 'crossed'), 2.4, 0.06, 300, 5000, 0, 0)
     # 08  darkness — nothing but sub — then wind gathers, ignitions ring, a flare wipe
     swell(x, w(8, 'gravity') - .3, w(8, 'lit') + .1, 50, 320, 0.15, .9, 1.4)
@@ -354,27 +361,45 @@ def build_sfx():
     place(x, sea * 0.07, w(11, 'liquid'))
     bell(x, w(11, 'water'), 79, 0.025, dec=1.5)
     whoosh(x, S[11] - 1.0, 1.3, 0.09, 200, 4000, 0, 0)
-    # 12  life: muffled water, bubbles, warm pulses as the membrane forms and divides
+    # 12  life: muffled water and vent rumble; molecules tick together faster and faster until the ring closes on "life",
+    #     two soft pops as the cell parts, then a note for each creature, placed where it appears
     swell(x, S[11], S[12] + .3, 40, 380, 0.13, .3, 1.0)
-    for _ in range(36):
-        bubble(x, S[11] + .2 + rng.random() * (S[12] - S[11] - .4), 0.025, rng.random() * 1.4 - .7)
-    heartbeat(x, w(12, 'life') - .1, 0.3)
-    heartbeat(x, w(12, 'and') + .05, 0.3)
-    bell(x, w(12, 'kept') + .1, 76, 0.02, dec=1.4)
-    # 13  nervous systems: touch → pulse → reply, then a remembered pattern, then motion
+    chem, life, kept = w(12, 'chemistry'), w(12, 'life'), w(12, 'kept')
+    for _ in range(26):
+        bubble(x, S[11] + .2 + rng.random() * (S[12] - S[11] - .4), 0.022, rng.random() * 1.4 - .7)
+    t0 = chem - .4
+    while t0 < life - .02:
+        k = (t0 - chem + .4) / (life - chem + .4)
+        bell(x, t0, [81, 84, 86, 88, 91, 93][int(rng.random() * 3 + 3 * k)], 0.006 + .010 * k, dec=.35, p=rng.random() * 1.6 - .8)
+        t0 += .13 - .09 * k
+    for i, m in enumerate((57, 64, 69, 73)):
+        glass(x, life - .06 + i * .01, m, 0.035, dec=1.4, p=(i - 1.5) * .3)
+    heartbeat(x, life, 0.32)
+    heartbeat(x, life + .62, 0.22)
+    bubble(x, w(12, 'and') + .02, 0.10, -.35); bubble(x, w(12, 'and') + .09, 0.10, .35)
+    whoosh(x, kept - .2, .9, 0.06, 400, 6000, 0, 0)
+    for i, (m, p) in enumerate(((76, .1), (69, -.6), (72, -.35), (81, .7), (79, .55), (88, -.8))):
+        bell(x, kept + .12 + i * .075, m, 0.026, dec=1.5, p=p)
+    # 13  nervous systems: touch, the signal running home, the reply running out; a remembered pattern; then motion
     t = w(13, 'sensation')
-    tick(x, t + .05, 0.12, 3000, .006, -.5); tick(x, t + .45, 0.09, 3600, .005, .1); tick(x, t + .8, 0.07, 4200, .005, .5)
+    tick(x, t + .02, 0.13, 3000, .006, .4)
+    for i in range(7):
+        tick(x, t + .10 + i * .075, 0.03 + .006 * i, 3400 + 150 * i, .004, .35 - .13 * i)
+    boom(x, t + .64, 0.10, f0=120, f1=70, dec=.16, air=.1)
+    for i in range(8):
+        tick(x, t + .72 + i * .065, 0.05 - .004 * i, 4400 - 120 * i, .004, -.5 + .14 * i)
     for i, t0 in enumerate(np.arange(w(13, 'memory') - .1, w(13, 'movement') - .2, 0.14)):
         bell(x, t0, [76, 79, 83, 79, 76, 83, 88][i % 7], 0.012, dec=.6, p=np.sin(i * 1.7) * .6)
     whoosh(x, w(13, 'movement') - .2, 1.4, 0.07, 250, 3500, -.7, .7)
     # 14  minds: each field sounds its own tone; three memory flashes; the plunge into the eye
     for i, word in enumerate(('fear', 'trust', 'grief', 'joy', 'imagine')):
         glass(x, w(14, word), [64, 69, 62, 74, 79][i], 0.04, dec=1.8, p=(i - 2) * .3)
-    for i in range(3):
-        swell(x, w(14, 'imagine') + .24 + i * .27, w(14, 'imagine') + .24 + i * .27 + .25, 1500, 10000, 0.05, .2)
+    for dt in (-.10, .28, .64):                                                       # a hand, a tree, a world
+        swell(x, w(14, 'imagine') + dt, w(14, 'imagine') + dt + .32, 1500, 10000, 0.05, .3)
     whoosh(x, w(14, 'why') - .4, 1.6, 0.09, 150, 5000, 0, 0)
     # 15  the next question: a soft shimmer as the outline is traced, the bush unfolding, then one pure tone
-    swell(x, w(15, 'peak') - .9, w(15, 'peak') + .4, 3000, 12000, 0.03, .7)
+    whoosh(x, w(15, 'peak') - 1.15, .95, 0.055, 500, 7000, -.2, .1)                     # the face becomes the figure
+    swell(x, w(15, 'peak') - .6, w(15, 'peak') + .5, 3000, 12000, 0.03, .6)
     for i, t0 in enumerate(np.arange(w(15, 'but') + .1, w(15, 'line') + .4, 0.09)):
         tick(x, t0, 0.015, 3200 + (i * 431) % 3000, .004, np.sin(i * 2.3) * .8)
     n = int((88.9 - w(15, 'what')) * SR); tt = np.arange(n) / SR
@@ -418,7 +443,7 @@ def build(which):
     imp, tand = w(1, 'nothing') - .10, w(1, 'and')
     if which == "score":
         s = build_score()
-        return s * 0.75 + reverb(s, 5.5, 3000, seed=1) * 0.55 * envT([0, imp - .05, imp + .07, tand - .08, tand + .02, 90], [1, 1, .12, .12, 1, 1])
+        return s * 0.75 + reverb(s, 5.5, 3000, seed=1) * 0.55 * envT([0, imp - .05, imp + .07, tand - .08, tand + .02, w(8, 'then') - .1, w(8, 'darkness') - .1, w(8, 'gravity'), w(8, 'gravity') + .8, 90], [1, 1, .12, .12, 1, 1, .15, .15, 1, 1])  # two true silences: 'nothing' and 'darkness'
     x = build_sfx()
     return x * 0.8 + reverb(x, 3.2, 4500, seed=2) * 0.4 * envT([0, imp, imp + .15, tand - .08, tand + .02, 90], [1, 1, .25, .2, 1, 1])
 

@@ -11,7 +11,7 @@
     U: (t) => ({ uLock: ss(tCool, tPart - 0.05, t), uIn: ss(-0.25, 0.25, t), uZoom: FILM.easeInOut(ss(tForm + 0.25, D + 0.15, t)), uHero: ss(tForm, tPart, t), uSnap: Math.max(t - tPart, 0) * (t > tPart ? 1 : 0), uCl: { type: 'vec4', n: NC, data: cl.flat() } }),
     layers: [{
       // free energy: fast curved streaks that slow and thin out as it cools
-      n: 2600, mb: 22, shutter: 1.6, gen: (i, Q) => [Q() * 2 - 1, Q() * 2 - 1, Q() * 6.2832, 0.5 + Q(), Q(), Q(), Q(), Q()],
+      n: 2600, mb: 9, shutter: 1.6, gen: (i, Q) => [Q() * 2 - 1, Q() * 2 - 1, Q() * 6.2832, 0.5 + Q(), Q(), Q(), Q(), Q()],
       glsl: `
 vec4 particle(out float size,out vec3 col,out vec2 shape){
   float sp=mix(4.2,.12,uLock)*a0.w,w=(a1.x-.5)*mix(9.,2.,uLock);float a=a0.z+w*uT,s=sp/max(abs(w),.4)*sign(w);
@@ -56,7 +56,7 @@ vec3 scene(vec2 p,vec2 uv){
     for(int k=0;k<4;k++){float f=float(k);vec2 c=gap*vec2(cos(a+f*1.5708),sin(a+f*1.5708)*.82);float m=0.;vec3 b=ball(q,c,R,k%2==0?rgb(255,84,72):rgb(70,140,255),m);if(m>0.){best=mix(best,b,m);bm=max(bm,m);}}
     float r=length(q);col+=mix(rgb(255,120,110),rgb(120,160,255),.5+.5*sin(atan(q.y,q.x)*2.-2.*a))*(.16*exp(-r*r/.03)+.05*exp(-r*4.))*uHero;
     col=mix(col,best*1.5,bm*uHero);
-    if(uSnap>0.){float w=r-uSnap*1.3;col+=rgb(255,220,190)*(1.4*exp(-w*w*5000.)*exp(-uSnap*4.)+.7*exp(-uSnap*12.)*exp(-r*r/.012));}}
+    if(uSnap>0.){float w=r-uSnap*1.3;col+=rgb(255,220,190)*((1.5*exp(-w*w*90000.)+.30*step(w,0.)*exp(w*16.))*exp(-uSnap*4.)*ss(0.,.05,uSnap)+.9*exp(-uSnap*12.)*exp(-r*11.));}}
   return col*uIn;
 }`.replace('FILMsnap(uHero)', '(uHero*uHero*(3.-2.*uHero))'),
     post: () => ({ bloom: 1.0, thr: 0.8, grain: 0.03, vig: 0.6, sat: 1.05 }),

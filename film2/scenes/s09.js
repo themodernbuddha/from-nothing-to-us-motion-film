@@ -21,7 +21,7 @@
     }),
     layers: [{
       // fine debris flung outward by the burst
-      n: 5000, mb: 5, shutter: 0.8,
+      n: 9000, mb: 3, shutter: 0.8,
       gen: (i, R) => { const u = R() * 2 - 1, a = R() * 6.283, s = Math.sqrt(1 - u * u); return [s * Math.cos(a), s * Math.sin(a), u, 0.25 + Math.pow(R(), 1.5) * 1.1, R(), R(), 0, 0]; },
       glsl: `
 vec4 particle(out float size,out vec3 col,out vec2 shape){
@@ -87,13 +87,13 @@ vec3 scene(vec2 p,vec2 uv){
     // shells of ever heavier fire, folded by convection; colour runs gold, rose, violet, then blue-white at the heart
     float z=exp(ss(1.,2.9,tp)*1.15),rr=r/z;
     float w1=fbm3o(vec3(dir*2.3,rr*3.-tp*.7),4)-.5,w2=fbm3o(vec3(dir*6.,rr*7.+tp*.9),3)-.5;
-    float q=rr+.13*w1+.05*w2,L=q*8.2,k=fract(L),id=floor(L);
-    vec3 pal=q<.13?rgb(190,225,255):q<.25?mix(rgb(120,150,255),rgb(168,84,232),ss(.13,.25,q)):q<.42?mix(rgb(168,84,232),rgb(236,62,104),ss(.25,.42,q)):mix(rgb(236,62,104),rgb(255,166,64),ss(.42,.72,q));
+    float q=max(rr+(.13*w1+.05*w2)*ss(.0,.16,rr),0.),L=q*8.2,k=fract(L);
+    vec3 pal=mix(rgb(196,226,255),rgb(120,150,255),ss(.02,.16,q));pal=mix(pal,rgb(168,84,232),ss(.13,.26,q));pal=mix(pal,rgb(236,62,104),ss(.25,.42,q));pal=mix(pal,rgb(255,166,64),ss(.42,.72,q));
     float n=ridge3(vec3(dir*(3.+q*7.),q*6.-tp*1.1),4),f=pow(n,2.4);
-    vec3 inner=pal*(.05+1.15*f)*(.55+.6*hash11(id+2.));
-    inner+=mix(pal,vec3(1.,.95,.85),.55)*(exp(-pow(min(k,1.-k)/.075,2.))*(.10+1.1*f));         // bright seams between shells
+    vec3 inner=pal*(.05+1.15*f)*(.86+.28*sin(L*2.7));
+    inner+=mix(pal,vec3(1.,.95,.85),.55)*(exp(-pow(min(k,1.-k)/.055,2.))*(.10+1.1*f))*ss(.06,.20,q);         // bright seams between shells
     inner*=.45+.75*ss(.75,.05,q);
-    inner+=vec3(.86,.94,1.)*(2.6*exp(-rr*rr/.0016)+.55*exp(-rr*rr/.012))+pal*pow(vnoise3(vec3(dir*24.,tp*2.)),6.)*1.5*exp(-rr*5.);
+    inner+=vec3(.86,.94,1.)*(3.2*exp(-rr*30.)+.55*exp(-rr*9.))+pal*pow(vnoise3(vec3(dir*24.,tp*2.)),6.)*1.5*exp(-rr*5.);
     col=mix(col,inner,uIn);
   }
   // ---- the burst: a short flash, then layered petals of gas thrown outward
@@ -106,7 +106,7 @@ vec3 scene(vec2 p,vec2 uv){
       float lobes=dirNoise(dir,1.6+fi*.4,fi*3.1);
       float edge=Rp*(.75+.55*lobes);
       vec2 qq=p*(5.+fi)+vec2(fi*7.,e*.3);
-      float fil=pow(1.-abs(2.*fbm(qq)-1.),4.)*.8+pow(1.-abs(2.*fbm(qq*2.3+3.)-1.),6.)*.6;
+      float fil=pow(1.-abs(2.*fbm(qq)-1.),4.)*.8+pow(1.-abs(2.*fbm(qq*2.3+3.)-1.),6.)*.6+pow(1.-abs(2.*fbm(rot(.6*fi)*qq*4.7+vec2(5.,e*.4))-1.),9.)*1.1;
       float shell=exp(-pow((r-edge)/(.025+.02*fi+.02*e),2.))*(.4+fil)+.32*ss(edge,edge*.25,r)*fil;
       vec3 c=i==0?rgb(255,201,107):i==1?rgb(255,154,87):i==2?rgb(217,78,92):rgb(143,83,232);
       col+=c*shell*exp(-e*.3)*(1.25-.15*fi);

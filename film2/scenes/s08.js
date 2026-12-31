@@ -10,7 +10,7 @@
     U: (t) => ({ uG: 0.14 * ss(0.5, tG - 0.3, t) + 0.86 * ss(tG - 0.35, tU + 0.2, t), uSp: FILM.easeInOut(ss(tGas - 0.5, tLit, t)), uRot: spin(t), uIgn: { type: 'vec4', n: 6, data: ign.flat() }, uOut: ss(D - 0.42, D, t), uZoom: 1 + 0.22 * ss(tG, tLit, t) - 0.34 * FILM.easeOut(ss(tLit, D, t)) }),
     layers: [{
       // infalling gas, traced as fine grains on spiral paths
-      n: 26000, mb: 3, gen: (i, Q) => [Q() * 6.2832, 0.04 + 1.0 * Math.pow(Q(), 0.75), (Q() + Q() + Q() - 1.5) * 0.12, Q(), Q(), Q(), Q(), Q()],
+      n: 26000, mb: 2, gen: (i, Q) => [Q() * 6.2832, 0.04 + 1.0 * Math.pow(Q(), 0.75), (Q() + Q() + Q() - 1.5) * 0.12, Q(), Q(), Q(), Q(), Q()],
       glsl: `
 vec4 particle(out float size,out vec3 col,out vec2 shape){
   // start scattered along the filament, end on a flattened, turning spiral
@@ -43,7 +43,7 @@ vec3 scene(vec2 p,vec2 uv){
   // ignitions
   for(int i=0;i<6;i++){vec4 g=uIgn[i];float e=t-g.z;if(e<=0.)continue;vec2 d=p-g.xy;float l=length(d),k=ss(0.,.12,e);
     col+=rgb(255,226,180)*g.w*k*(9.*exp(-l*l/(.00045*g.w))+1.1*exp(-l*13./sqrt(g.w))+.22*exp(-l*3.5));
-    float w=l-e*.75;col+=rgb(255,170,110)*g.w*1.1*exp(-w*w*2600.)*exp(-e*3.6);
+    float w=l-e*.75;col+=rgb(255,176,116)*g.w*(1.5*exp(-w*w*70000.)+.20*step(w,0.)*exp(w*13.))*exp(-e*3.4);
     if(i==0){float an=atan(d.y,d.x);float ray=pow(vnoise3(vec3(cos(an)*16.,sin(an)*16.,t*1.5)),5.)*2.;col+=rgb(255,205,150)*ray*exp(-l*5.)*k;
       col+=mix(rgb(210,54,84),rgb(255,160,100),.5)*fi*n*exp(-l*2.4)*.9*k;}}
   col+=vec3(.9,.92,1.)*starLayer(p,18.,.10,1.2,5.,.3)*.12;

@@ -22,51 +22,46 @@
   const bushPts = [];
   for (const s of segs) { const L = Math.hypot(s.x2 - s.x, s.y2 - s.y), n = Math.ceil(L / 6); for (let k = 0; k < n; k++) bushPts.push([s.x + (s.x2 - s.x) * (k + R()) / n, s.y + (s.y2 - s.y) * (k + R()) / n, s.depth]); }
   const NB = 7000;
-  // camera for the face and the figure
-  const faceCam = FILM.camera([0.55, -0.55, 2.6], [0.0, 0.0, 0.0], 30);
-  const faceModel = (t) => FILM.mat.chain(FILM.mat.trans(0.05, 0.05, 0), FILM.mat.rotY(0.75 + 0.02 * t), FILM.mat.rotX(-0.62));
-  const bodyCam = FILM.camera([0, 0.92, 4.4], [0, 0.88, 0], 30);
-  const B = FILM.pts('body'), Hd = FILM.pts('head');
-  const feet = FILM.project(bodyCam.vp, [0, 0, 0]);
+  // the face looks up toward the light; then its own points leave it and stand up as a figure (light worked out in advance)
+  const faceCam = FILM.camera([0, -0.16, 3.05], [0, -0.13, 0], 30), pose = FILM.mat.chain(FILM.mat.trans(-0.06, -0.02, 0), FILM.mat.rotY(1.02), FILM.mat.rotX(-0.46));
+  const bodyCam = FILM.camera([0, 0.86, 4.9], [0, 0.827, 0], 30), feet = FILM.project(bodyCam.vp, [0, 0, 0]);
+  const B = FILM.pts('body'), Hd = FILM.pts('head'), NH = 88000, stepH = Math.floor(Hd.length / 8 / NH) * 8;
+  const nz = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); }, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sun = nz([0.55, 0.9, 0.35]);
+  const near = new Map(), cell = (c) => Math.round((c[0] / c[3]) * 240) * 1000 + Math.round((c[1] / c[3]) * 135), at = (k) => M.apply(pose, [Hd[k], Hd[k + 1], Hd[k + 2]]);
+  for (let k = 0; k < Hd.length; k += 8) { const c = M.apply(faceCam.vp, at(k)), q = cell(c); if (!(near.get(q) < c[3])) near.set(q, c[3]); }
+  const figure = (i) => { // screen x y and light of the face point, then of the body point it becomes
+    const k = i * stepH, p = at(k).slice(0, 3), n = M.apply(pose, [Hd[k + 4], Hd[k + 5], Hd[k + 6], 0]), c = M.apply(faceCam.vp, p), nv = dot(n, nz(faceCam.eye.map((v, q) => v - p[q]))), l = Math.max(0, dot(n, sun)), rim = Math.pow(1 - Math.abs(nv), 2.3) * (0.3 + 0.7 * ss(-0.7, 0.2, n[1]));
+    const b = nv < -0.05 || c[3] > near.get(cell(c)) + 0.05 ? 0 : (0.035 + 1.0 * Math.pow(l, 1.6) + 0.75 * rim) * (Hd[k + 3] % 1) * 2.0 * ss(-1.0, -0.6, Hd[k + 1]);
+    const j = Math.floor(((i * 0.61803398) % 1) * (B.length / 8)) * 8, q = M.apply(bodyCam.vp, [B[j], B[j + 1], B[j + 2]]), r = B[j + 6] < -0.05 ? 0 : Math.pow(1 - Math.abs(B[j + 6]), 3);
+    return [c[0] / c[3], c[1] / c[3], b, q[0] / q[3], q[1] / q[3], B[j + 6] < -0.05 ? -1 : r, B[j + 1], Hd[k + 7]];
+  };
   FILM.scene(14, {
-    view: (t) => ({ h: 1.42, x: 0, y: 0.02 }),
+    view: (t) => ({ h: 1.42, x: 0, y: FILM.lerp(-0.075, 0.02, FILM.easeInOut(ss(tBut - 0.1, tLine + 0.3, t))) }),
     U: (t) => {
       const pull = FILM.easeInOut(ss(tBut - 0.1, tLine + 0.3, t));
       return {
-        uVP: faceCam.vp, uModel: faceModel(t), uCamPos: faceCam.eye, uFocus: 2.7, uAper: 18,
-        uCol: [0.95, 0.62, 0.32], uRim: [1.0, 0.85, 0.6], uLight: [0.2, 1.0, 0.35], uSize: 1.7,
-        uAmt: 0.6 * ss(0.05, 0.6, t) * (1 - ss(tPeak - 1.05, tPeak - 0.8, t)),
-        uFaceCol: 1 - ss(0.2, 1.2, t),
-        uBodyVP: bodyCam.vp, uFig: ss(tPeak - 1.0, tPeak - 0.75, t), uTrace: ss(tPeak - 0.95, tPeak + 0.15, t), uDiss: ss(tPeak + 0.2, tBut + 0.5, t),
+        uFace: ss(0.05, 0.55, t), uCool: 1 - ss(0.2, 1.1, t), uBecome: ss(tPeak - 1.12, tPeak - 0.38, t), uTrace: ss(tPeak - 0.62, tPeak + 0.2, t), uDiss: ss(tPeak + 0.2, tBut + 0.5, t), uFig: ss(tPeak - 0.9, tPeak - 0.5, t),
         uPull: pull, uFeet: [feet[0], feet[1]], uTip: [T.x2, T.y2], uBush: ss(tBut + 0.1, tBut + 1.0, t), uDim: ss(tIf - 0.2, tHere + 0.2, t),
-        uStars: ss(tPeak - 1.0, tPeak - 0.6, t),
+        uStars: ss(tPeak - 0.95, tPeak - 0.5, t),
       };
     },
     layers: [{
-      // the face looking upward (reusing the sculpted head)
-      n: Hd.length / 8, gen: (i) => Hd.subarray(i * 8, i * 8 + 8),
-      glsl: FILM.GLSL_PC.replace('col=mix(uCol,uRim,clamp(rim*1.4,0.,1.))', 'col=mix(mix(uCol,uRim,clamp(rim*1.4,0.,1.)),mix(rgb(85,230,255),rgb(129,120,255),a1.w),uFaceCol*.6)'),
-    }, {
-      // the standing figure: a near-silhouette whose outline is traced in amber, then dissolves
-      n: B.length / 8, gen: (i) => B.subarray(i * 8, i * 8 + 8),
+      n: NH, mb: (t) => (t > tPeak - 1.2 && t < tLine + 0.4 ? 3 : 1), shutter: 0.8, gen: (i) => figure(i),
       glsl: `
 vec4 particle(out float size,out vec3 col,out vec2 shape){
-  if(uFig<=0.){size=0.;col=vec3(0.);return vec4(0.);}
-  vec3 P=a0.xyz, N=a1.xyz;
-  vec4 clip=uBodyVP*vec4(P,1.);
-  vec2 s=vec2((clip.x/clip.w*.5+.5)*1920.,(1.-(clip.y/clip.w*.5+.5))*1080.);
+  size=0.;col=vec3(0.);shape=vec2(.5,0.);float rnd=a1.w,h=fract(rnd*7.31+a1.z*3.7);
+  float k=clamp(uBecome*1.5-.5*fract(h*5.3+rnd),0.,1.);k=k*k*(3.-2.*k);
+  vec2 A=a0.xy,B=vec2(a0.w,a1.x);
   // pull back: the figure shrinks to one tip of the bush
-  float sc=mix(1.,.11,uPull);
-  vec2 anchor=mix(uFeet,uTip,uPull);
-  s=anchor+(s-uFeet)*sc;
-  float rim=pow(1.-abs(N.z),3.);
-  float trace=ss(uTrace*1.9-.15,uTrace*1.9-.25,P.y)*rim;
-  float gone=step(fract(a1.w*7.31),uDiss);
-  float vis=uFig*(1.-gone)*(1.-uDim*.9);
-  size=1.5;
-  col=(rgb(255,215,160)*.15+rgb(255,200,140)*trace*2.2)*vis;
-  shape=vec2(.6,0.);
-  return vec4(s.x/960.-1.,1.-s.y/540.,0.,1.);
+  vec2 s=vec2((B.x*.5+.5)*1920.,(.5-B.y*.5)*1080.);s=mix(uFeet,uTip,uPull)+(s-uFeet)*mix(1.,.11,uPull);B=vec2(s.x/960.-1.,1.-s.y/540.);
+  vec2 q=mix(A,B,k)+.16*sin(3.14159*k)*vec2(cos(h*6.28+k*2.),1.6*sin(h*6.28+k*2.));
+  float grain=.5+1.5*pow(rnd,9.),trace=ss(uTrace*1.9-.15,uTrace*1.9-.25,a1.z)*max(a1.y,0.);
+  vec3 face=mix(rgb(255,206,150),mix(rgb(85,230,255),rgb(129,120,255),h),uCool*.6)*a0.z*uFace;
+  vec3 body=a1.y<0.?vec3(0.):rgb(255,215,160)*.13+rgb(255,200,140)*trace*2.4;
+  float gone=step(fract(rnd*7.31),uDiss);
+  size=mix(1.15+.7*pow(rnd,9.),1.3,k);
+  col=mix(face*1.75,body,k)*grain*(1.-gone)*(1.-uDim*.9)*(1.+.8*sin(3.14159*k));
+  return vec4(q,0.,1.);
 }`,
     }, {
       // tiny lights that become the bush of past paths
@@ -137,9 +132,9 @@ vec3 scene(vec2 p,vec2 uv){
   float t=max(uT,0.);
   vec3 col=mix(rgb(4,6,14),rgb(10,14,30),ss(-.5,.6,p.y)*.6);
   // the stars carried over from the eye fade as the face appears
-  col+=vec3(.9,.92,1.)*(starLayer(p,30.,.35,1.4,3.,.3)+starLayer(p,12.,.2,2.,9.,.2))*.6*(1.-ss(.1,.8,t))*(1.-uFig);
+  col+=vec3(.9,.92,1.)*(starLayer(p,30.,.35,1.4,3.,.3)+starLayer(p,12.,.2,2.,9.,.2))*.6*(1.-.75*ss(.1,.8,t))*(1.-uFig);
   // the warm light the face turns toward
-  col+=rgb(255,200,140)*.08*exp(-dot(p-vec2(-.1,.45),p-vec2(-.1,.45))*4.)*uAmt;
+  col+=(rgb(255,176,96)*.16*exp(-dot(p-vec2(.50,.66),p-vec2(.50,.66))*2.4)+rgb(255,214,150)*.25*exp(-dot(p-vec2(.62,.72),p-vec2(.62,.72))*9.))*uFace*(1.-uBecome);
   col*=1.-uDim*.5;
   col*=1.-step(${(D - 4 / 24).toFixed(4)},uT);
   return col;

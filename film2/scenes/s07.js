@@ -19,7 +19,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
 }`,
     }, {
       // freed light: long straight rays leaving every point, past the camera and on
-      n: 5200, mb: 26, shutter: 2.2, gen: (i, Q) => { const u = Q() * 2 - 1, a = Q() * 6.2832, s = Math.sqrt(1 - u * u); return [s * Math.cos(a), s * Math.sin(a), u, Q(), Q(), Q(), Q(), Q()]; },
+      n: 5200, mb: 10, shutter: 2.2, gen: (i, Q) => { const u = Q() * 2 - 1, a = Q() * 6.2832, s = Math.sqrt(1 - u * u); return [s * Math.cos(a), s * Math.sin(a), u, Q(), Q(), Q(), Q(), Q()]; },
       glsl: `
 vec4 particle(out float size,out vec3 col,out vec2 shape){
   size=0.;col=vec3(0.);shape=vec2(.3,0.);if(uFree<=0.)return vec4(0.);
@@ -49,11 +49,17 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
         FILM.text(ctx, 'YEARS LATER', 960, 604, { size: 38, weight: 300, track: 0.5, align: 'center', alpha: ss(tYr - 0.1, tYr + 0.15, t) * o, reveal: ss(tYr - 0.1, tLater, t), color: '255,244,222', glow: 14, v: { y: 1010, size: 56, track: 0.34 } });
       }
       const b = ss(tIt - 0.15, tIt + 0.2, t) * (1 - ss(D - 0.6, D - 0.25, t));
+      if (b > 0) { ctx.save(); ctx.translate(960, FILM.pick(172, 32)); ctx.scale(FILM.pick(4.6, 3), 1); FILM.dot(ctx, 0, 0, FILM.pick(150, 210), '20,8,2', 0.72 * b); ctx.restore(); }
       if (b > 0) FILM.text(ctx, 'THE OLDEST LIGHT', 960, 186, { size: 40, weight: 300, track: 0.5, align: 'center', alpha: b * 0.95, reveal: ss(tIt - 0.15, tUs, t), color: '255,246,228', glow: 18, v: { y: 440, size: 72, track: 0.3, max: 800, lead: 1.5 } });
     },
     overGain: 1.7, overOcc: 0.7,
     glsl: `
-float cmb(vec2 p){vec2 q=p*13.;float n=fbm(q+3.)*.55+fbm(q*2.3+9.)*.3+fbm(q*.45)*.35;return (n-.6)*4.2;}
+// smooth isotropic noise, -1 to 1
+float gn(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*f*(f*(f*6.-15.)+10.);float v[4];
+  for(int k=0;k<4;k++){vec2 o=vec2(k&1,k>>1);float a=6.28318*hash12(i+o);v[k]=dot(vec2(cos(a),sin(a)),f-o);}
+  return 1.5*mix(mix(v[0],v[1],u.x),mix(v[2],v[3],u.x),u.y);}
+// the real sky's pattern: flecks of one typical size, with fainter detail above and below it
+float cmb(vec2 p){p+=.010*vec2(gn(p*9.),gn(p*9.+31.));return .66*gn(p*21.+3.)+.40*gn(rot(.7)*p*39.+9.)+.42*gn(rot(1.9)*p*8.5+1.)+.22*gn(rot(2.6)*p*80.);}
 vec3 scene(vec2 p,vec2 uv){
   float t=max(uT,0.);p/=1.+.045*uPush;vec3 col=vec3(0.);
   float r=length(p*vec2(.82,1.));
@@ -68,10 +74,15 @@ vec3 scene(vec2 p,vec2 uv){
   col+=pow(fog,vec3(1.35,1.5,1.6))*(.10+.62*exp(-r*r*2.2))+tr*mix(rgb(120,70,24)*.5,rgb(6,9,22),ss(.0,.5,uClear));
   // light glows at the clearing edge
   float ed=r-cl;col+=rgb(255,220,150)*.55*exp(-ed*ed*160.)*win(uClear,.02,.2,.8,1.)*(.5+fbm(p*8.));
-  float fl=exp(-uFree*5.)*step(.0001,uFree);col+=rgb(255,226,176)*fl*(2.2*exp(-r*r*14.)+.10);
+  if(uFree>0.){ // the light lets go: a bright heart, shafts streaming out behind a thin front, and everything it passes warms
+    float l=length(p),fr=uFree*1.15,on=1.-exp(-uFree*12.),w=l-fr;vec2 d=p/max(l,1e-4);
+    float ray=(pow(vnoise3(vec3(d*9.,t*.6-l*.5)),3.)*.55+pow(vnoise3(vec3(d*27.,t+l*.7)),4.)*1.1+pow(vnoise3(vec3(d*70.,t)),6.)*1.6)*(.45+.9*vnoise(vec2(l*5.-t*2.6,atan(d.y,d.x)*2.)));
+    col+=rgb(255,222,166)*exp(-uFree*3.2)*(2.6*exp(-l*13.)+.42*exp(-l*3.4));
+    col+=mix(rgb(255,190,104),rgb(255,240,214),.45)*ray*on*exp(-uFree*1.25)*exp(-l*1.9)*ss(.02,-.30,w)*1.25;
+    col+=rgb(255,214,150)*(1.1*exp(-w*w*26000.)+.16*step(w,0.)*exp(w*9.))*exp(-uFree*2.4)*on;}
   // the afterglow: warm and cool flecks over the whole sky
   if(uCmb>0.){vec2 s=p*(1.+.18*dot(p,p));float m=cmb(s);
-    vec3 a=mix(rgb(20,44,92),rgb(214,140,62),ss(-1.3,.9,m));a=mix(a,rgb(255,206,128),ss(.5,1.5,m));a=mix(a,rgb(40,120,160),ss(-.1,-1.2,m)*.55);
+    vec3 a=mix(rgb(34,74,112),rgb(190,112,54),ss(-.95,.35,m));a=mix(a,rgb(250,200,128),ss(.05,1.15,m));a=mix(a,rgb(20,44,88),ss(-.45,-1.2,m)*.7);
     col=mix(col,a*(.20+.42*exp(-r*r*1.8)),uCmb*ss(1.25,.2,r-uCmb*1.3+.4));}
   return col*(1.-uDim*.96);
 }`,

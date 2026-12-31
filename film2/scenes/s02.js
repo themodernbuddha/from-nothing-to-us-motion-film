@@ -12,7 +12,7 @@
     }),
     layers: [{
       // dust drawn slowly inward, then all at once
-      n: 5200, mb: (t) => (t > D - 0.6 ? 8 : 1), shutter: 0.9,
+      n: 5200, mb: (t) => (t > D - 0.6 ? 5 : 1), shutter: 0.9,
       gen: (i, R) => [R() * 6.2832, 0.05 + 1.05 * Math.sqrt(R()), R(), R(), R(), R(), 0, 0],
       glsl: `
 vec4 particle(out float size,out vec3 col,out vec2 shape){
@@ -26,7 +26,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
     }],
     draw(ctx, t, f, U) {
       const a = ss(tE - 0.02, tE + 0.5, t) * (1 - ss(D - 0.45, D - 0.2, t));
-      if (a > 0) FILM.text(ctx, 'THE EARLIEST MOMENT WE CAN TRACE', 960, 742, { size: 34, weight: 300, track: 0.46, align: 'center', alpha: a * 0.92, reveal: ss(tE - 0.02, tT - 0.1, t), color: '226,216,255', glow: 16, v: { y: 1262, size: 46, track: 0.24, max: 940, lead: 1.6 } });
+      if (a > 0) FILM.text(ctx, 'THE EARLIEST MOMENT WE CAN TRACE', 960, 742, { size: 34, weight: 300, track: 0.46, align: 'center', alpha: a * 0.92, reveal: ss(tE - 0.02, tT - 0.1, t), color: '226,216,255', glow: 16, v: { y: 460, size: 58, track: 0.16, max: 800, lead: 1.55 } });
     },
     overGain: 1.4,
     glsl: `
@@ -35,7 +35,7 @@ vec3 scene(vec2 p,vec2 uv){
   vec3 col=mix(rgb(5,5,14),rgb(2,2,6),ss(0.,.8,length(p)));
   float r=length(p),a=atan(p.x,p.y);                               // a=0 at the top, where the circle stays open
   // the light contracting to a point
-  col+=vec3(.86,.93,1.)*(5.*uFl*exp(-r*r/(.0004+.05*uFl*uFl))+uFl*.4*exp(-r*4.));
+  col+=vec3(.75,.9,1.)*uFl*(2.4*exp(-r*mix(60.,11.,uFl))+.35*exp(-r*2.5));
   vec2 c0=vec2(0.,mix(0.,-.035,uHor));float rc=length(p-c0);
   col+=vec3(1.,.95,.88)*(6.*exp(-rc*rc/.0000065)+.06*exp(-rc/.03))*(1.-ss(.55,.9,uHor));
   // the dial: rings of ticks at different scales, turning backward
@@ -56,7 +56,7 @@ vec3 scene(vec2 p,vec2 uv){
     float w=fbm(vec2(p.x*5.,d*14.+t*.6));col+=rgb(80,40,200)*.05*pow(w,3.)*exp(d*5.)*uHor;}
   float ray=pow(fbm(vec2(p.x*9./(d+.25),t*.25)),4.);if(d>0.)col+=vio*ray*.9*exp(-d*6.)*uHor*(.3+uGlow);
   col+=vec3(.9,.92,1.)*starLayer(p,20.,.22,1.4,2.,.4)*.3*step(0.,d)*ss(.3,1.4,t);
-  col+=vec3(.9,.92,1.)*uSuck*uSuck*4.*exp(-r*r/.02);
+  col+=vec3(.9,.92,1.)*uSuck*uSuck*3.*exp(-r*7.);
   return col*(1.-ss(.93,1.,uSuck)*.9);
 }`,
     post: (t) => ({ bloom: 1.0, thr: 0.7, grain: 0.034, vig: 0.6, streak: 0.9 * Math.exp(-Math.max(t, 0) * 5) + 0.6 * ss(D - 0.4, D, t), sthr: 2.0, ca: 0.01 * ss(D - 0.5, D, t) }),

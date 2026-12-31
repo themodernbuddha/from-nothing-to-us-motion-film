@@ -11,7 +11,7 @@
   const turn = (t) => FILM.easeInOut(ss(tAnd - 0.2, tWhy + 0.12, t)), dash = (t) => Math.pow(FILM.clamp((t - (D - 0.42)) / 0.42), 2.4);
   const pan = (t) => FILM.easeInOut(ss(tM + 0.2, W[0] + 0.1, t));
   const model = (t) => { const k = turn(t), p = pan(t), mood = state(t), s = ss(W[0] - 0.3, W[0], t); const tilt = s * (1 - k) * (-0.05 * Math.exp(-Math.pow(mood - 0, 2) * 4) + 0.17 * Math.exp(-Math.pow(mood - 2, 2) * 4) - 0.13 * Math.exp(-Math.pow(mood - 3, 2) * 4) - 0.10 * Math.exp(-Math.pow(mood - 5, 2) * 0.5)); return mat.chain(mat.trans(L(FILM.pick(-0.34 - 0.40 * p, -0.02 - 0.03 * p), 0, k), 0.02 - FILM.pick(0, 0.16) * p * (1 - k), 0), mat.rotY(L(Math.PI / 2 - 0.06 + 0.015 * Math.sin(0.5 * t) - 0.12 * p, 0, k)), mat.rotX(tilt)); };
-  const cam = (t) => { const k = turn(t), e = dash(t); return FILM.camera([L(0, -0.106, e), L(L(-0.12, -0.04, k), 0.028, e), L(L(3.35, 2.1, k), 0.40, e)], [L(0, -0.106, e), L(L(-0.16, -0.05, k), 0.028, e), 0], 30); };
+  const cam = (t) => { const k = turn(t), a = ss(D - 0.60, D - 0.22, t), e = dash(t), E = FILM.EYE, y = E[1] + 0.02; return FILM.camera([L(0, -E[0], a), L(L(-0.12, -0.05, k), y, a), L(L(3.35, 2.2, k), 0.40, e)], [L(0, -E[0], a), L(L(-0.16, -0.07, k), y, a), 0], 30); };
   const Hd = FILM.pts('head'), Hn = FILM.pts('hand'), N = 26000, CC = FILM.pick([0.66, 0.0, 0], [0.10, 0.80, 0]);
   // a tree for the imagination, grown in three dimensions
   const R = FILM.rng(1414), tree = [];
@@ -20,7 +20,7 @@
   const nodes = Array.from({ length: 150 }, () => { let p; do p = [R() * 2 - 1, R() * 2 - 1, R() * 2 - 1]; while (Math.hypot(...p) > 1); return [p[0] * 0.22, 0.15 + p[1] * 0.24, -0.04 + p[2] * 0.29]; });
   const links = []; nodes.forEach((a, i) => nodes.map((b, j) => [Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), j]).sort((x, y) => x[0] - y[0]).slice(1, 5).forEach(([, j]) => { if (j > i) links.push([a, nodes[j]]); }));
   FILM.scene(13, {
-    view: (t) => ({ h: L(L(1.3, 1.52, pan(t)), 1.2, turn(t)), y: L(L(0.10, 0.17, pan(t)), -0.04, turn(t)) }),
+    view: (t) => ({ h: L(L(1.32, 1.66, pan(t)), 1.34, turn(t)), y: L(L(0.03, 0.06, pan(t)), -0.12, turn(t)) }),
     U: (t) => {
       const c = cam(t), m = model(t), col = tint(t), k = turn(t), on = ss(W[0] - 0.35, W[0] + 0.05, t) * (1 - ss(tIm + 0.1, tIm + 0.5, t));
       const src = FILM.m4.apply(m, [0, 0.16, 0.36]);
@@ -30,8 +30,24 @@
         uEye: ss(tWhy - 0.25, tWhy - 0.02, t), uThink: ss(0.0, tM + 0.35, t) * (1 - k), uTint: col, uS: state(t), uBorn: FILM.easeOut(ss(tAble - 0.1, W[0] + 0.1, t)), uGone: FILM.easeIn(ss(tAnd - 0.12, tWhy - 0.05, t)), uSrc: src.slice(0, 3), uCC: CC, uCo: FILM.pick([0.355, 0.09], [0.056, 0.535]), uEnd: ss(D - 0.10, D, t), uTurn: k,
       };
     },
-    layers: [{ n: Hd.length / 8, mb: (t) => (t > D - 0.4 ? 14 : t > tAnd - 0.25 ? 14 : 1), shutter: 0.8, gen: (i) => Hd.subarray(i * 8, i * 8 + 8), glsl: FILM.GLSL_PC },
-      FILM.eyeLayer((t) => (t > D - 0.4 ? 14 : 1)), {
+    layers: [...[1, 0].map((soft) => ({
+      n: Math.floor(Hd.length / (soft ? 40 : 8)), mb: (t) => (t > tAnd - 0.25 ? 5 : 1), shutter: 0.8, solid: soft ? { size: 20, bias: 0.06 } : FILM.SOLID, gen: (i) => { const k = i * (soft ? 40 : 8); return Hd.subarray(k, k + 8); },
+      glsl: `#define SOFT ${soft}
+${FILM.GLSL_EYE}${FILM.GLSL_SKIN}
+vec4 particle(out float size,out vec3 col,out vec2 shape){
+  size=0.;col=vec3(0.);shape=vec2(.5,0.);
+  vec4 P=uModel*vec4(a0.xyz,1.);float part=floor(a0.w),li=fract(a0.w);
+  vec3 N=normalize(mat3(uModel)*a1.xyz),V=normalize(uCamPos-P.xyz);float nv=dot(N,V);if(nv<-.05)return vec4(0.);
+  if(part>1.5&&uEye>0.){vec2 l=lidAt(a0.xyz);if(abs(l.x)<l.y*uEye+.0008)return vec4(0.);}
+  vec4 clip=uVP*P;float rim=pow(1.-abs(nv),2.2)*(.35+.65*ss(-.75,.1,N.y)),lam=max(dot(N,normalize(uLight)),0.);
+  vec3 side=mix(uCol,uRim,clamp(rim*1.4,0.,1.))*(.03+.50*lam*lam+1.05*rim)*li*1.7;
+  vec3 c=mix(side,skinAt(N,nv,li,part),uTurn)*ss(-1.02,-.62,a0.y);
+  float near=min(2.5/max(clip.w,.1),5.);
+  if(SOFT==1){size=5.4*near;col=c*.085;shape=vec2(0.);return clip;}
+  size=(.94+.75*pow(a1.w,9.))*near*1.08;col=c*(.50+1.5*pow(a1.w,9.))*(1.+.35*sin(uT*3.+a1.w*60.)*step(.8,a1.w));
+  return clip;
+}` })),
+      FILM.eyeLayer((t) => (t > D - 0.5 ? 5 : 1)), {
         n: links.length * 34, gen: (i, Q) => { const [a, b] = links[Math.floor(i / 34)], u = ((i % 34) + Q()) / 34; return [L(a[0], b[0], u), L(a[1], b[1], u), L(a[2], b[2], u), u, Math.floor(i / 34) * 0.618 % 1, Q(), Q(), 0]; },
         glsl: `
 vec4 particle(out float size,out vec3 col,out vec2 shape){
@@ -48,10 +64,10 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
 vec3 sph(vec3 h){float z=h.x*2.-1.,a=h.y*6.28318;return vec3(sqrt(1.-z*z)*vec2(cos(a),sin(a)),z);}
 // each form returns a position (xyz) and brightness (w)
 vec4 form(int i,vec3 h,vec3 g,float t){
-  if(i==0){vec3 d=sph(h);float n=pow(vnoise3(d*4.2+vec3(0,0,t*2.6)),3.),j=vnoise3(d*13.+t*7.);float r=.15+.52*n+.05*j;return vec4(d*r,.35+2.2*n);}              // fear: spikes, trembling
+  if(i==0){vec3 d=sph(h);float n=pow(vnoise3(d*4.2+vec3(0,0,t*2.6)),3.),j=vnoise3(d*13.+t*7.);float r=.16+.40*n+.05*j;return vec4(d*r,.35+2.2*n);}              // fear: spikes, trembling
   if(i==1){float s=h.x<.5?1.:-1.,a=h.y*6.28318+t*.7*s,b=g.x*6.28318,q=.026*sqrt(g.y);vec3 c=vec3((.215+q*cos(b))*cos(a),(.215+q*cos(b))*sin(a),q*sin(b));if(s<0.)c=c.xzy;c.x+=s*.107;c.yz=rot(-.62)*c.yz;c.xz=rot(.35+.18*sin(t*.9))*c.xz;c.xy=rot(.22)*c.xy;return vec4(c*1.12,.42+1.1*pow(.5+.5*sin(a*3.-t*4.*s),4.));} // trust: two linked rings
   if(i==2){float x=(h.x*2.-1.)*.36,f=fract(h.y-t*.16);float y=.30-.62*f*f-.05*cos(x*9.);return vec4(x*(1.-.25*f)+.02*sin(f*9.+x*14.+t),y,.13*sin(x*7.+f*3.+t*.6)+.02*(g.x-.5),(.18+1.2*pow(vnoise(vec2(x*26.,f*1.5)),2.))*(1.-f*.85));}   // grief: a veil that keeps falling
-  if(i==3){float n=floor(h.x*110.),z=1.-2.*(n+.5)/110.,a=n*2.39996+t*.35;vec3 d=vec3(sqrt(1.-z*z)*cos(a),z,sqrt(1.-z*z)*sin(a));float k=pow(h.y,.55),tip=step(.62,g.z),len=.40*(.82+.18*sin(n*1.7+t*3.5));vec3 q=d*len*(tip>.5?1.:k);q+=sph(g.yxz)*(tip>.5?.020*pow(fract(g.x*7.3),.5):.002);q.y+=.03*sin(t*2.6);return vec4(q,tip>.5?1.5:.30+.5*k);}   // joy: a burst of rays, bright at every tip
+  if(i==3){float n=floor(h.x*110.),z=1.-2.*(n+.5)/110.,a=n*2.39996+t*.35;vec3 d=vec3(sqrt(1.-z*z)*cos(a),z,sqrt(1.-z*z)*sin(a));float k=pow(h.y,.55),tip=step(.66,g.z),len=.40*(.82+.18*sin(n*1.7+t*3.5));vec3 q=d*len*(tip>.5?1.:k);q+=sph(vec3(fract(g.y*17.13+h.y*5.7),fract(g.x*23.7+h.z*9.1),0.))*(tip>.5?.017*pow(fract(g.x*41.3+h.y*3.),.45):.002);q.y+=.03*sin(t*2.6);return vec4(q,tip>.5?1.5:.30+.5*k);}   // joy: a burst of rays, bright at every tip
   if(i==4){vec3 q=a0.xyz;q.y+=.02*sin(t*2.);return vec4(q,a0.w*1.15);}
   if(i==5){vec3 q=a1.xyz;q.xz=rot(t*.5)*q.xz;q.x+=.012*sin(t*2.+q.y*8.)*(q.y+.4);return vec4(q,.30+1.0*a1.w*g.y);}
   vec3 d=sph(h);if(g.x<.55){float l=max(dot(d,normalize(vec3(-.6,.5,.55))),0.),band=.6+.4*sin(d.y*16.+vnoise(d.xy*5.)*2.);return vec4(d*.24,(d.z<-.05?0.:(.04+1.2*l*band+.5*pow(1.-abs(d.z),3.))));}

@@ -8,8 +8,9 @@
   const tImp = tNo - 0.10;                     // the implosion lands on "nothing"
   // continuous zoom: z counts worlds passed; it starts fast, breathes on the first image, then accelerates
   const zoom = (t) => 0.16 + 0.42 * t + 4.35 * Math.pow(FILM.clamp((t - 0.42) / (tImp - 0.42)), 1.35);
-  const cam = (t) => { const k = 0.8 * FILM.easeOut(ss(tAnd, tUs + 0.1, t)) + 0.2 * ss(tAnd, D - 0.2, t), e = Math.pow(FILM.clamp((t - (D - 0.27)) / 0.27), 2.2); // settle on the face, then dash into its eye
-    return FILM.camera([L(0.05 * (1 - k), -0.106, e), L(-0.06, 0.028, e), L(L(3.1, 2.45, k), 0.42, e)], [L(0, -0.106, e), L(-0.13, 0.028, e), 0], 30); };
+  const cam = (t) => { // settle on the face; at the end aim at one eye, then dash into it
+    const k = 0.8 * FILM.easeOut(ss(tAnd, tUs + 0.1, t)) + 0.2 * ss(tAnd, D - 0.2, t), a = ss(D - 0.46, D - 0.14, t), e = Math.pow(FILM.clamp((t - (D - 0.33)) / 0.33), 2.4), E = FILM.EYE, y = E[1] + 0.0228;
+    return FILM.camera([L(0.05 * (1 - k), -E[0], a), L(-0.05, y, a), L(L(3.1, 2.4, k), 0.42, e)], [L(0, -E[0], a), L(-0.12, y, a), 0], 30); };
   const Hd = FILM.pts('head');
   FILM.scene(0, {
     view: (t) => ({ h: L(1.45, 1.22, ss(tImp, tAnd, t)) }),
@@ -18,53 +19,55 @@
       return {
         uZ: zoom(Math.min(t, tImp)), uImp: ss(tImp - 0.16, tImp + 0.02, t), uDot: ss(tImp - 0.05, tImp + 0.05, t) * (1 - ss(tAnd - 0.02, tAnd + 0.06, t)),
         uBurst: t - tAnd, uVP: c.vp, uModel: FILM.mat.chain(FILM.mat.trans(0, 0.02, 0), FILM.mat.rotY(L(-0.5, 0, FILM.easeOut(ss(tAnd, tUs + 0.1, t))))), uCamPos: c.eye,
-        uForm: FILM.easeOut(FILM.clamp((t - tAnd) / 0.62)), uEye: ss(tUs - 0.12, tUs + 0.06, t), uOut: ss(D - 0.14, D, t),
+        uForm: FILM.easeOut(FILM.clamp((t - tAnd) / 0.62)), uEye: ss(tUs - 0.10, tUs + 0.10, t), uSweep: L(-0.9, 0.9, ss(tUs + 0.05, D - 0.2, t)), uOut: ss(D - 0.14, D, t),
       };
     },
-    layers: [{
+    layers: [...[1, 0].map((soft) => ({
+      // soft: a faint continuous glow under the grains, from every fifth star
       // every star of the opening, thrown out of one point and gathered into a face
-      n: Hd.length / 8, mb: (t) => (t > tAnd && t < tAnd + 0.62 ? 7 : t > D - 0.25 ? 18 : 1), shutter: 0.8, gen: (i) => Hd.subarray(i * 8, i * 8 + 8),
-      glsl: `
+      n: Math.floor(Hd.length / (soft ? 40 : 8)), mb: (t) => (t > tAnd && t < tAnd + 0.62 ? 6 : t > D - 0.36 ? 6 : 1), shutter: 0.8, solid: soft ? { size: 20, bias: 0.06 } : FILM.SOLID, gen: (i) => { const k = i * (soft ? 40 : 8); return Hd.subarray(k, k + 8); },
+      glsl: `#define SOFT ${soft}
+${FILM.GLSL_EYE}${FILM.GLSL_SKIN}
 vec4 particle(out float size,out vec3 col,out vec2 shape){
   size=0.;col=vec3(0.);shape=vec2(.5,0.);
   if(uBurst<0.)return vec4(0.);
   vec3 h=hash33(a0.xyz*91.7+a1.w);
-  float k=clamp(uForm*1.45-h.x*.45,0.,1.);k=k*k*(3.-2.*k);
-  vec4 P=uModel*vec4(a0.xyz,1.);
+  float k=clamp(uForm*1.45-h.x*.45,0.,1.);k=k*k*(3.-2.*k);gSolid=step(.98,k);
+  vec4 P=uModel*vec4(a0.xyz,1.);float part=floor(a0.w),li=fract(a0.w);
   vec3 N=normalize(mat3(uModel)*a1.xyz),V=normalize(uCamPos-P.xyz);float nv=dot(N,V);
+  if(part>1.5&&k>=1.){vec2 l=lidAt(a0.xyz);if(abs(l.x)<l.y*uEye+.0008)return vec4(0.);}  // the lids part; the eyes are the next layer
   // from the point, outward on a turning shell, then home onto the skin
   vec3 d=normalize(h-.5+1e-3);float r=(.15+1.1*h.y)*(1.-exp(-uBurst*7.));
   float a=(1.-k)*(2.6+2.*h.z);d.xz=rot(a)*d.xz;
   vec3 Q=mix(d*r,P.xyz,k);
-  float rim=pow(1.-abs(nv),2.),lam=max(dot(N,normalize(vec3(-.55,.5,.75))),0.),lam2=max(dot(N,normalize(vec3(.95,.05,.1))),0.);
-  vec3 skin=rgb(255,176,96)*lam*lam*.9+rgb(70,190,255)*(lam2*lam2*.75+rim*.5)+rgb(255,214,160)*(.03+.22*clamp(a0.w*.02,0.,1.));
-  vec3 fly=mix(rgb(255,190,110),rgb(110,200,255),step(.5,h.z))*.5;
-  float face=mix(1.,step(-.05,nv),k);
+  vec3 skin=skinAt(N,nv,li,part);
+  float dust=.50+1.5*pow(a1.w,9.),tw=1.+.6*sin(uT*5.+h.z*40.)*step(.86,a1.w);
+  float sweep=exp(-pow((Q.y+.35*Q.x-uSweep)/.10,2.));skin*=1.+.9*sweep;              // a band of light passes over the face
+  vec3 fly=mix(rgb(255,190,110),rgb(110,200,255),step(.5,h.z))*.30;
   vec4 clip=uVP*vec4(Q,1.);
-  size=mix(2.2,1.35+.5*a1.w,k)*min(2.5/max(clip.w,.1),5.);
-  col=mix(fly,skin*(.5+1.2*a1.w*a1.w),k)*face*(1.+3.*exp(-uBurst*9.));
-  vec2 e=vec2(abs(a0.x)-.106,a0.y-.008);float eye=step(.27,a0.z)*ss(.0235,.018,abs(e.y))*ss(.055,.045,abs(e.x));
-  col*=1.-eye*k*.9;                                               // the eyes themselves are drawn by the next layer
+  size=mix(1.9,.94+.75*pow(a1.w,9.),k)*min(2.5/max(clip.w,.1),5.);
+  col=mix(fly,skin*dust*tw,k)*mix(1.,step(-.05,nv),k)*(1.+3.*exp(-uBurst*9.));
   col*=ss(-1.02,-.62,a0.y);
+  if(SOFT==1){size*=mix(1.,5.5,k);col=k>.6?skin*.085*mix(1.,step(-.05,nv),k)*ss(-1.02,-.62,a0.y):vec3(0.);shape=vec2(0.);}
   return clip;
 }`,
-    }, FILM.eyeLayer((t) => (t > D - 0.25 ? 18 : 1))],
+    })), FILM.eyeLayer((t) => (t > D - 0.36 ? 5 : 1))],
     mb: (t) => (t < 0.8 ? 5 : t < tImp ? 12 : 1), shutter: 0.75,
-    draw(ctx, t) {
-      // one phrase at a time, large enough to read with the sound off
-      const big = FILM.pick(1, 0.78), P = [['HOW DID', C.w('how') - 0.06, tAll - 0.05, 104], ['EVERYTHING', tAll - 0.05, C.w('come') - 0.03, 132], ['COME FROM', C.w('come') - 0.03, tImp - 0.02, 104], ['NOTHING', tNo + 0.02, tAnd - 0.06, 60], ['AND BECOME', tAnd + 0.04, tUs - 0.05, 84], ['US?', tUs - 0.05, D + 1, 140]];
+    title(ctx, t) {
+      // one phrase at a time, large enough to read with the sound off; drawn over the finished picture, so it stays sharp
+      const P = [['HOW DID', C.w('how') - 0.06, tAll - 0.05, 104], ['EVERYTHING', tAll - 0.05, C.w('come') - 0.03, 128], ['COME FROM', C.w('come') - 0.03, tImp - 0.02, 104], ['NOTHING', tNo + 0.02, tAnd - 0.06, 62], ['AND BECOME', tAnd + 0.04, tUs - 0.05, 88], ['US?', tUs - 0.05, D + 1, 140]];
       for (const [s, a, b, base] of P) {
-        const size = base * (s === 'US?' ? 1 / big : big) * (s === 'NOTHING' ? 1.1 : 1);
         if (t < a || t >= b) continue;
-        const k = FILM.easeOut(FILM.clamp((t - a) / 0.16)), out = 1 - ss(b - 0.05, b, t), hush = s === 'NOTHING';
-        ctx.save(); if (FILM.VERT) { ctx.setTransform(FILM.scale, 0, 0, FILM.scale, 0, 0); ctx.translate(540, hush ? 1170 : 1500); } else ctx.translate(960, hush ? 676 : s === 'US?' ? 985 : 930); const sc = hush ? 1 : L(1.35, 1 + 0.12 * (t - a), k); ctx.scale(sc, sc);
-        if (!hush) { ctx.save(); ctx.scale(2.1, 0.8); FILM.dot(ctx, 0, -size * 0.45, size * 2.6, '0,0,0', 0.94 * k * out); ctx.restore(); }
-        if (!hush) { const w = FILM.textWidth(ctx, s, { size, weight: 400, track: 0.16 }); ctx.save(); ctx.font = `400 ${size}px Sora`; ctx.letterSpacing = `${size * 0.16}px`; ctx.textAlign = 'left'; ctx.fillStyle = `rgba(0,0,0,${0.7 * k * out})`; ctx.shadowColor = `rgba(0,0,0,${k * out})`; for (const b of [46, 22, 22, 9]) { ctx.shadowBlur = b * FILM.scale; ctx.fillText(s, -w / 2, 0); } ctx.restore(); }
-        FILM.text(ctx, s, 0, 0, { size, weight: hush ? 200 : 400, track: hush ? L(0.9, 0.62, k) : 0.16, align: 'center', alpha: (hush ? 0.85 * ss(a, a + 0.25, t) : k) * out, color: '255,250,242', glow: hush ? 10 : 26 });
-        ctx.restore();
+        const hush = s === 'NOTHING', k = FILM.easeOut(FILM.clamp((t - a) / 0.16)), out = 1 - ss(b - 0.05, b, t), tr = hush ? L(0.9, 0.62, k) : 0.15, weight = hush ? 200 : 500;
+        // tall frame: never wider than 800 px, so no app button can sit on a letter
+        const fit = 800 / (FILM.textWidth(ctx, s, { size: 100, weight, track: hush ? 0.62 : tr }) / 100), size = FILM.VERT ? Math.min(base * (s === 'US?' ? 1.25 : hush ? 0.86 : 1.02), fit) : base;
+        const w = FILM.textWidth(ctx, s, { size, weight, track: tr }), sc = hush ? 1 : L(1.3, 1 + 0.06 * (t - a), k), put = () => ctx.fillText(s, -w / 2, 0);
+        ctx.save(); ctx.translate(FILM.W / 2, hush ? FILM.pick(676, 1150) : FILM.pick(s === 'US?' ? 990 : 940, s === 'US?' ? 1440 : 1420)); ctx.scale(sc, sc);
+        ctx.font = `${weight} ${size}px Sora`; ctx.letterSpacing = `${size * tr}px`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.globalAlpha = (hush ? 0.92 * ss(a, a + 0.25, t) : k) * out;
+        if (!hush) { ctx.shadowColor = 'rgba(0,0,0,.9)'; ctx.fillStyle = 'rgba(0,0,0,.55)'; for (const q of [90, 54, 54, 26, 26, 10]) { ctx.shadowBlur = q * FILM.scale; put(); } }
+        ctx.shadowColor = hush ? 'rgba(255,240,220,.35)' : 'rgba(0,0,0,.35)'; ctx.shadowBlur = (hush ? 14 : 3) * FILM.scale; ctx.fillStyle = '#fffaf1'; put(); ctx.restore();
       }
     },
-    overGain: 1.5, overOcc: 1,
     glsl: `
 // ---- the nested worlds. q is centred, |q|~1 at the screen edge; each leaves a dark or bright heart for the next
 vec3 wIris(vec2 q,float t){
@@ -163,7 +166,7 @@ vec3 scene(vec2 p,vec2 uv){
     float w=r-1.5*(1.-exp(-e*3.4));col+=rgb(255,200,150)*1.6*exp(-w*w*6000.)*exp(-e*6.);
     vec3 bg=mix(rgb(20,46,86),rgb(6,8,20),ss(.0,.75,length(p-vec2(.16,.05))));col+=bg*.55*ss(.1,.6,e);
     col+=vec3(.85,.92,1.)*starLayer(p*(1.-.06*e),15.,.3,1.7,11.,.2)*.35*ss(.15,.7,e);
-    col+=vec3(.8,.92,1.)*uOut*uOut*uOut*5.*exp(-r*r/.03);}
+    col+=vec3(.75,.9,1.)*pow(uOut,2.)*(2.4*exp(-r*11.)+.35*exp(-r*2.5));}
   return col;
 }`,
     post: (t) => ({ bloom: 1.05, thr: 0.75, expo: 1.05, grain: 0.028, vig: t < tImp ? 0.5 : 0.65, ca: t < tImp ? 0.004 + 0.02 * ss(0.7, tImp, t) : 0.012 * Math.exp(-Math.max(t - tAnd, 0) * 6), streak: t > tAnd ? 0.9 * Math.exp(-(t - tAnd) * 6) : 0, sthr: 2.0, sat: 1.12 }),

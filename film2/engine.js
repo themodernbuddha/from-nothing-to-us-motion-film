@@ -129,9 +129,9 @@ FILM.pass = (prog, dst, tex, set) => {
 // uniforms: declared and set from whatever a scene's U() returns
 const typeOf = (v) => (typeof v === 'number' ? 'float' : v.type ? v.type : { 2: 'vec2', 3: 'vec3', 4: 'vec4', 9: 'mat3', 16: 'mat4' }[v.length]);
 const declare = (U) => Object.entries(U).map(([k, v]) => { const ty = typeOf(v); if (!ty) throw new Error(`uniform ${k}: unsupported value`); return `uniform ${ty} ${k}${v.type ? `[${v.n}]` : ''};`; }).join('\n') + '\n';
-function setU(u, U) {
+function setU(u, U, tag = '') {
   for (const k in U) {
-    const l = u[k], v = U[k]; if (!l) continue;
+    const l = u[k + tag], v = U[k]; if (!l) continue;
     if (typeof v === 'number') gl.uniform1f(l, v);
     else if (v.type) gl[{ float: 'uniform1fv', vec2: 'uniform2fv', vec3: 'uniform3fv', vec4: 'uniform4fv' }[v.type]](l, new Float32Array(v.data));
     else if (v.length === 16) gl.uniformMatrix4fv(l, false, new Float32Array(v));
@@ -143,21 +143,67 @@ function setU(u, U) {
 // ------------------------------------------------------------------ scenes
 FILM.scene = (i, def) => { FILM.scenes[i] = Object.assign({ view: { h: 1.45, x: 0, y: 0 }, U: () => ({}), layers: [], xfadeOut: 0, res: 1, mb: 1, shutter: 0.5, overGain: 1, overOcc: 0 }, def); };
 
+// brightness across a particle, r = 0 at its centre and 1 at its edge: soft glow, sharp dot or bokeh disc, by vS
+const PROFILE = (r) => `mix(mix((exp(-${r}*${r}*4.5)-.0111)/.9889,smoothstep(.78,.46,${r}),vS.x),smoothstep(1.,.9,${r})*(.28+.3*${r}*${r}),vS.y)`;
+// A layer with `solid: {size, bias}` hides what lies behind it: its points are first drawn as overlapping discs (size, in
+// 1080p pixels) into the depth buffer only, then lit where they are no more than `bias` behind that surface. A particle
+// that is still flying sets gSolid = 0 and hides nothing. Depth is linear in distance.
+const SOLID = `uniform float uSolid,uBias; float gSolid=1.;
+float near(vec4 q){return uBias>0.?((q.w-uBias)*.1-1.)*q.w:0.;}
+void splat(vec4 q,float on){gl_Position=on>.5?vec4(q.xy,(q.w*.1-1.)*q.w,q.w):vec4(3.,3.,3.,1.);gl_PointSize=min(uSolid*clamp(2.2/max(q.w,.05),1.,9.),200.);}`;
+// Motion blur as continuous light, not repeated dots. Each sub-frame step places the particle at both ends of the step (the
+// scene's uniforms at both moments; the second set has the suffix _B) and spreads its light evenly along the path between.
+// Neighbouring steps meet without a seam and the total light stays the same. A layer with `line` joins a1.x to a1.x + line
+// instead: an unmoving thread drawn from one point to the next.
+function streakVS(L, dec, U0) {
+  const names = [...Object.keys(U0), 'uT'], fns = [...L.glsl.matchAll(/^(?:vec[234]|mat[234]|float|int|bool|void)\s+(\w+)\s*\(/gm)].map((m) => m[1]), swap = [...names, ...fns];
+  const decB = declare(Object.fromEntries(Object.entries(U0).map(([k, v]) => [`${k}_B`, v])));
+  return `${HEAD}${dec}${decB}uniform float uT_B; in vec4 a0; in vec4 a1; uniform float uPx; uniform float uW; uniform vec3 uHalf; out vec3 vC; out vec2 vS; out vec4 vM; ${SOLID}
+${LIB}
+${L.glsl}
+vec4 partA(out float s,out vec3 c,out vec2 h){return particle(s,c,h);}
+${L.line ? 'vec4 gA1;\n#define a1 gA1\n' : ''}${swap.map((n) => `#define ${n} ${n}_B`).join('\n')}
+${L.glsl}
+vec4 partB(out float s,out vec3 c,out vec2 h){return particle(s,c,h);}
+${swap.map((n) => `#undef ${n}`).join('\n')}
+void main(){
+  ${L.line ? `gA1=a1;gA1.x+=${L.line.toFixed(6)};` : ''}
+  float s0=0.,s1=0.;vec3 c0=vec3(0.),c1=vec3(0.);vec2 h0=vec2(0.),h1=vec2(0.);vec4 q=partA(s0,c0,h0);
+  if(s0<=0.||q.w<=0.||!(c0.r+c0.g+c0.b>0.)){gl_Position=vec4(3.,3.,3.,1.);gl_PointSize=1.;vC=vec3(0.);vS=vec2(0.);vM=vec4(0.);return;}
+  float so=gSolid;vec4 e=partB(s1,c1,h1);
+  q.xy=(q.xy*vec2(.8888889,.5)-uView.xy*q.w)/uView.zw;e.xy=(e.xy*vec2(.8888889,.5)-uView.xy*e.w)/uView.zw;
+  if(uSolid>0.){splat(q,so);vC=vec3(0.);vS=vec2(0.);vM=vec4(0.,0.,0.,1.);return;}
+  vec2 A=q.xy/q.w*uHalf.xy,B=s1>0.&&e.w>0.?e.xy/e.w*uHalf.xy:A,d=B-A;float len=length(d);
+  if(len>uHalf.z){B=A;len=0.;}                                       // it wrapped round or was born again: no line across the frame
+  float px=s0*2.3*uPx,k=1.;if(px<2.2){k=px*px/4.84;px=2.2;}
+  float R=px*.5;vec2 dir=len>1e-3?d/len:vec2(1.,0.);
+  float h=min(len*.5*max(abs(dir.x),abs(dir.y))+R*mix(1.05,1.9,h0.y),450.);
+  gl_Position=vec4((A+B)*.5/uHalf.xy*q.w,near(q),q.w);gl_PointSize=2.*h;vC=c0*k*uW;vS=h0;vM=vec4(dir,len/R,h/R);}`;
+}
+const streakFS = (L) => `${HEAD}in vec3 vC; in vec2 vS; in vec4 vM; out vec4 o;
+float th(float x){return tanh(clamp(x,-12.,12.));}
+void main(){vec2 g=(gl_PointCoord*2.-1.)*vM.w;g.y=-g.y;float I;           // g: distance from the middle, in particle radii
+  if(vM.z<.05){float r=length(g);if(r>1.)discard;I=${PROFILE('r')};}
+  else{float u=dot(g,vM.xy),v=abs(g.x*vM.y-g.y*vM.x);if(v>1.)discard;
+    float q=mix(mix(2.394,2.066,vS.x),1.126,vS.y),H=vM.z*.5;
+    I=${PROFILE('v')}*(th(q*(u+H))-th(q*(u-H)))${L.line ? '*.5' : '/(q*vM.z)'};}
+  o=vec4(vC*I,1.);}`;
+
 function compileScene(s, i) {
   const U0 = s.U(0.01, 0), dec = declare(U0), custom = /#define CUSTOM_PART/.test(s.glsl);
   s.prog = program(VS, `${HEAD}${dec}in vec2 vUv; out vec4 o; uniform sampler2D PT; vec3 partTex(vec2 uv){return texture(PT,uv).rgb;}\n${LIB}\n${s.glsl}
 void main(){vec2 uv=vUv;vec2 p=(uv*2.-1.)*uView.zw+uView.xy;vec3 c=scene(p,uv);o=vec4(max(c,0.),1.);}`, `scene ${i + 1}`);
   s.custom = custom;
   s.layers.forEach((L, k) => {
-    L.prog = program(`${HEAD}${dec}in vec4 a0; in vec4 a1; uniform float uPx; uniform float uW; out vec3 vC; out vec2 vS;\n${LIB}\n${L.glsl}
+    L.streak = L.mb !== undefined || !!L.line;
+    L.prog = program(L.streak ? streakVS(L, dec, U0) : `${HEAD}${dec}in vec4 a0; in vec4 a1; uniform float uPx; uniform float uW; out vec3 vC; out vec2 vS; ${SOLID}\n${LIB}\n${L.glsl}
 void main(){float size=0.;vec3 col=vec3(0.);vec2 shape=vec2(0.);vec4 q=particle(size,col,shape);
   if(size<=0.||q.w<=0.||!(col.r+col.g+col.b>0.)){gl_Position=vec4(3.,3.,3.,1.);gl_PointSize=1.;vC=vec3(0.);vS=vec2(0.);return;}
   float px=size*2.3*uPx,k=1.;if(px<2.2){k=px*px/4.84;px=2.2;}
-  q.xy=(q.xy*vec2(.8888889,.5)-uView.xy*q.w)/uView.zw;gl_Position=q;gl_PointSize=min(px,900.);vC=col*k*uW;vS=shape;}`,
-    `${HEAD}in vec3 vC; in vec2 vS; out vec4 o;
-void main(){float r=length(gl_PointCoord*2.-1.);if(r>1.)discard;
-  float soft=(exp(-r*r*4.5)-.0111)/.9889,sharp=smoothstep(.78,.46,r),disc=smoothstep(1.,.9,r)*(.28+.3*r*r);
-  o=vec4(vC*mix(mix(soft,sharp,vS.x),disc,vS.y),1.);}`, `scene ${i + 1} layer ${k + 1}`);
+  q.xy=(q.xy*vec2(.8888889,.5)-uView.xy*q.w)/uView.zw;if(uSolid>0.){splat(q,gSolid);vC=vec3(0.);vS=vec2(0.);return;}
+  gl_Position=vec4(q.xy,near(q),q.w);gl_PointSize=min(px,900.);vC=col*k*uW;vS=shape;}`,
+    L.streak ? streakFS(L) : `${HEAD}in vec3 vC; in vec2 vS; out vec4 o;
+void main(){float r=length(gl_PointCoord*2.-1.);if(r>1.)discard;o=vec4(vC*${PROFILE('r')},1.);}`, `scene ${i + 1} layer ${k + 1}`);
     const R = FILM.rng(1000 * (i + 1) + k * 77 + 5), buf = new Float32Array(L.n * 8);
     for (let j = 0; j < L.n; j++) buf.set(L.gen(j, R), j * 8);
     L.vao = gl.createVertexArray(); gl.bindVertexArray(L.vao);
@@ -177,14 +223,23 @@ function renderScene(i, t, frame, dst) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, T.P.f); gl.viewport(0, 0, T.P.w, T.P.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
   for (const L of s.layers) {
-    const n = Math.max(1, Math.round(val(L.mb || 1, t))), sh = val(L.shutter ?? 0.5, t);
+    const n = Math.max(1, Math.round(val(L.mb || 1, t))), sh = val(L.shutter ?? 0.5, t), u = L.prog.u, at = (k) => t + (n > 1 ? (k / n - 0.5) * sh * f : 0);
     gl.useProgram(L.prog.p); gl.bindVertexArray(L.vao);
+    gl.uniform2f(u.uRes, FILM.w, px * 1080); gl.uniform4fv(u.uView, V); gl.uniform1f(u.uPx, px); gl.uniform1f(u.uW, 1 / n);
+    if (L.streak) gl.uniform3f(u.uHalf, FILM.w / 2, FILM.h / 2, 0.22 * px * 1080);
+    let U = s.U(at(0), frame);
     for (let k = 0; k < n; k++) {
-      const tt = t + (n > 1 ? ((k + 0.5) / n - 0.5) * sh * f : 0);
-      setU(L.prog.u, s.U(tt, frame)); gl.uniform1f(L.prog.u.uT, tt); gl.uniform2f(L.prog.u.uRes, FILM.w, px * 1080); gl.uniform4fv(L.prog.u.uView, V); gl.uniform1f(L.prog.u.uPx, px); gl.uniform1f(L.prog.u.uW, 1 / n);
+      setU(u, U); gl.uniform1f(u.uT, at(k));
+      if (L.streak) { if (n > 1) U = s.U(at(k + 1), frame); setU(u, U, '_B'); gl.uniform1f(u.uT_B, n > 1 ? at(k + 1) : t); }
+      if (L.solid) {
+        gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); gl.colorMask(false, false, false, false);
+        gl.uniform1f(u.uBias, L.solid.bias); gl.uniform1f(u.uSolid, L.solid.size * px); gl.drawArrays(gl.POINTS, 0, L.n);
+        gl.colorMask(true, true, true, true); gl.depthMask(false); gl.uniform1f(u.uSolid, 0);
+      }
       gl.drawArrays(gl.POINTS, 0, L.n);
     }
   }
+  gl.disable(gl.DEPTH_TEST); gl.depthMask(true);
   // field
   const res = val(s.res, t), F = res < 1 ? T.F2 : T.F;
   gl.bindFramebuffer(gl.FRAMEBUFFER, F.f); gl.viewport(0, 0, F.w, F.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
@@ -237,6 +292,8 @@ FILM.init = (scale = 1) => {
       vec4 k=texture(CAP,vUv)*capA;c=c*(1.-k.a)+k.rgb;
       c+=(h(g+seed)-.5)/255.;o=vec4(fade<=0.?vec3(0.):clamp(c,0.,1.),1.);}`);
   const w = FILM.w, h = FILM.h, T = (FILM.T = { P: target(w, h), F: target(w, h), F2: target(w / 2, h / 2), A: target(w, h), B: target(w, h), C: target(w, h), bl: [], st: [target(w / 4, h / 2), target(w / 4, h / 2)] });
+  gl.bindFramebuffer(gl.FRAMEBUFFER, T.P.f); gl.bindRenderbuffer(gl.RENDERBUFFER, gl.createRenderbuffer()); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, T.P.w, T.P.h); // particles can hide one another
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, gl.getParameter(gl.RENDERBUFFER_BINDING));
   for (let i = 1; i <= 5; i++) T.bl.push([target(w >> i, h >> i), target(w >> i, h >> i)]);
   const mkc = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
   FILM.ocv = mkc(); FILM.octx = FILM.ocv.getContext('2d', { willReadFrequently: true }); FILM.otex = canvasTex();
@@ -271,7 +328,8 @@ FILM.render = (frame, opts = {}) => {
   } else { gl.bindFramebuffer(gl.FRAMEBUFFER, st[0].f); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
   // captions, crisp, after grading
   const c = FILM.capCtx; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, FILM.w, FILM.h); c.save(); c.scale(FILM.scale, FILM.scale);
-  const capA = opts.noCaptions ? 0 : FILM.drawCaptions(c, frame / FILM.FPS);
+  let capA = opts.noCaptions ? 0 : FILM.drawCaptions(c, frame / FILM.FPS);
+  if (s.title && !capA) { s.title(c, t); capA = 1; }                  // large type that must stay crisp over anything (the opening)
   c.restore(); upload(FILM.capTex, FILM.cap);
   FILM.pass(FILM.P.fin, null, { S: src.t, B1: T.bl[0][0].t, B2: T.bl[1][0].t, B3: T.bl[2][0].t, B4: T.bl[3][0].t, B5: T.bl[4][0].t, ST: st[0].t, CAP: FILM.capTex }, (u) => {
     gl.uniform1f(u.capA, capA);
@@ -325,13 +383,19 @@ FILM.drawCaptions = (ctx, t) => {
   for (const c of FILM.CUES.captions) {
     if (c.hide || t < c.t0 || t > c.t1) continue;
     fade = Math.min(FILM.ss(c.t0, c.t0 + 0.12, t), 1 - FILM.ss(c.t1 - 0.12, c.t1, t));
-    const sz = FILM.pick(40, 60), y = FILM.pick(985, 1452);
+    const sz = FILM.pick(40, 56), lh = sz * 1.3;
     ctx.save(); ctx.font = `400 ${sz}px Sora`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.letterSpacing = '0.4px'; ctx.shadowColor = 'rgba(0,0,0,.95)'; ctx.fillStyle = 'rgba(0,0,0,.8)';
-    const L = FILM.VERT ? FILM.wrap(ctx, c.text, 900, (t) => ctx.measureText(t).width) : [c.text], put = () => L.forEach((l, i) => ctx.fillText(l, FILM.W / 2, y + i * sz * 1.28));
+    // tall frame: at most 780 px wide and centred on y 1395, clear of the buttons and descriptions Shorts, Reels and TikTok lay on top
+    const L = FILM.VERT ? FILM.wrap(ctx, c.text, 780, (t) => ctx.measureText(t).width) : [c.text], y = FILM.pick(985, 1395 + sz * 0.35 - ((L.length - 1) * lh) / 2), put = () => L.forEach((l, i) => ctx.fillText(l, FILM.W / 2, y + i * lh));
     for (const b of [44, 26, 26, 10, 10]) { ctx.shadowBlur = b * FILM.scale; put(); }
     ctx.shadowBlur = 0; ctx.fillStyle = '#f7f3ea'; put(); ctx.restore();
   }
   return fade;
 };
-// baked point clouds: x y z curvature nx ny nz random
-FILM.pts = (name) => { const b = atob(window.DATA[name]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Float32Array(u.buffer); };
+// baked point clouds, unpacked to 8 numbers a point: x y z, part + light it can return (whole number + 0-0.99), nx ny nz, random (see tools/bake_points.js)
+FILM.pts = (name) => {
+  const b = atob(window.DATA[name]), n = b.length / 12, u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+  const v = new DataView(u.buffer), out = new Float32Array(n * 8), k = (name === 'body' ? 1.9 : 1.2) / 27000;
+  for (let i = 0; i < n; i++) { const o = i * 12, d = i * 8; for (let j = 0; j < 3; j++) { out[d + j] = v.getInt16(o + j * 2, true) * k; out[d + 4 + j] = v.getInt8(o + 6 + j) / 127; } out[d + 3] = u[o + 11] + (u[o + 9] / 255) * 0.99; out[d + 7] = (u[o + 10] + 0.5) / 256; }
+  return out;
+};
