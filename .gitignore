@@ -4,3 +4,5 @@ node_modules/
 *.wav
 scenes/all.js
 .env*
+*.mp4
+output/v3/*.mp3

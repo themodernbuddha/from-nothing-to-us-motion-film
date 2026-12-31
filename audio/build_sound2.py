@@ -1,9 +1,9 @@
 """From Nothing to Us (code-only cut) — synthesized score and sound design keyed to the narration cue sheet.
 
-Reads film2/cues.js (word timings) and narration/veda/narration_final.wav, writes
-audio/v2/{score,sfx,mix}.wav (48 kHz stereo, 90.000 s). The last 12 frames are digital silence.
+Reads film2/cues.js (word timings) and any narration files given, writes audio/v2/mix_<narration>.wav
+(48 kHz stereo, 90.000 s). The last 12 frames are digital silence.
 """
-import json, re, subprocess
+import json, re, subprocess, sys
 import numpy as np
 from pathlib import Path
 
@@ -11,7 +11,6 @@ SR, DUR = 48000, 90.0
 N = int(SR * DUR)
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "audio" / "v2"
-NARRATION = [ROOT / "narration" / "veda" / f for f in ("narration_final.wav", "Narration_Veda_Sky_timed_90s.mp3")]  # first one found is used
 T = np.arange(N) / SR
 rng = np.random.default_rng(1515)
 
@@ -400,17 +399,16 @@ def rms_db(x):
     return 20 * np.log10(np.sqrt(np.mean(x ** 2)) + 1e-12)
 
 
-def voice():
-    """The narration if it is present, plus a 0-1 speech envelope for ducking (from the cue sheet when it is not)."""
-    src = next((p for p in NARRATION if p.exists()), None)
+def voice(src):
+    """The narration, plus a 0-1 speech envelope for ducking (taken from the cue sheet when there is no narration)."""
     if src:
         vo = load_wav(src)
         k = int(0.18 * SR); c = np.cumsum(np.concatenate([np.zeros(k), np.abs(vo), np.zeros(k)])); e = (c[k:] - c[:-k])[: N] / k
-        return vo, np.clip(e / 0.04, 0, 1), src
+        return vo, np.clip(e / 0.04, 0, 1)
     v = np.zeros(N)
     for ln in CUES["lines"]:
         v = np.maximum(v, np.clip((T - ln["t0"] + .12) / .12, 0, 1) * np.clip((ln["t1"] + .3 - T) / .3, 0, 1))
-    return None, v, None
+    return None, v
 
 
 def build(which):
@@ -423,12 +421,8 @@ def build(which):
     return x * 0.8 + reverb(x, 3.2, 4500, seed=2) * 0.4 * envT([0, 2.25, 2.4, 3.2, 3.3, 90], [1, 1, .25, .2, 1, 1])
 
 
-if __name__ == "__main__":
-    from multiprocessing import Pool
-    OUT.mkdir(parents=True, exist_ok=True)
-    with Pool(2) as pool:
-        score, sfx = pool.map(build, ["score", "sfx"])
-    vo, v, src = voice()
+def finish(score, sfx, src):
+    vo, v = voice(src)
     score_d, sfx_d = score * (1 - 0.6 * v), sfx * (1 - 0.35 * v)       # music steps back ~8 dB under speech, effects ~4 dB
     hook = envT([0, S[1], S[1] + .6, 90], [1.35, 1.35, 1, 1])           # the opening plays hotter
     score_d *= 0.34 / np.max(np.abs(score_d)); sfx_d *= 0.62 * hook / np.max(np.abs(sfx_d))
@@ -439,6 +433,16 @@ if __name__ == "__main__":
     mix = np.tanh(mix * 1.1) / np.tanh(1.1)                              # soft bus limiter
     mix *= 0.93 / np.max(np.abs(mix))
     mix[:, int(round(89.5 * SR)):] = 0.0                                 # last 12 frames: digital silence
-    name = "mix.wav" if vo is not None else "mix_no_voice.wav"
-    write(OUT / name, mix)
-    print(f"voice: {src or 'MISSING — wrote music and effects only'}; {name} peak {np.max(np.abs(mix)):.3f}")
+    out = OUT / (f"mix_{Path(src).stem}.wav" if src else "mix_no_voice.wav")
+    write(out, mix)
+    print(out.name)
+
+
+if __name__ == "__main__":
+    # python3 audio/build_sound2.py [narration files...]   one finished mix per narration, or music and effects only
+    from multiprocessing import Pool
+    OUT.mkdir(parents=True, exist_ok=True)
+    with Pool(2) as pool:
+        score, sfx = pool.map(build, ["score", "sfx"])
+    for src in sys.argv[1:] or [None]:
+        finish(score, sfx, src)

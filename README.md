@@ -12,6 +12,8 @@ A 90-second film about the universe becoming us, drawn entirely by code: no imag
 | `film2/lib/human.js` | Head, hand and body sculpted as signed distance fields |
 | `film2/data/` | Point clouds baked from those forms (`film2/tools/bake_points.js`) |
 | `film2/cues.js` | Scene cuts, word timings and captions (from `film2/tools/make_cues.py`) |
+| `audio/make_narration.py` | Narration with the open-source Kokoro-82M voice model, fitted phrase by phrase to the cues |
+| `narration/kokoro/` | The narration in four voices; the film uses `af_heart` |
 | `audio/build_sound2.py` | Synthesized score, sound effects and final mix, timed to the same cue sheet |
 | `output/From_Nothing_to_Us_captions.srt` | Subtitles |
 
@@ -25,11 +27,11 @@ Needs Node with Playwright (Chromium), Python 3 with NumPy, and ffmpeg.
 film2/tools/build.sh                     # join the scene files (run after every scene edit)
 cd film2 && node render.js --at "1@0,1@1.4,14@5.3" --scale 0.5 --out out   # stills: scene@seconds
 cd film2 && node render.js --frames 0-2159 --out out                       # every frame
-python3 audio/build_sound2.py            # audio/v2/mix.wav
-ffmpeg -framerate 24 -i film2/out/f%04d.jpg -i audio/v2/mix.wav -c:v libx264 -crf 16 -pix_fmt yuv420p -c:a aac -b:a 320k film.mp4
+python3 audio/build_sound2.py narration/kokoro/af_heart.mp3                # audio/v2/mix_af_heart.wav
+ffmpeg -framerate 24 -i film2/out/f%04d.jpg -i audio/v2/mix_af_heart.wav -c:v libx264 -crf 16 -pix_fmt yuv420p -c:a aac -b:a 320k film.mp4
 ```
 
-The mix looks for the narration at `narration/veda/narration_final.wav` or
-`narration/veda/Narration_Veda_Sky_timed_90s.mp3`. Without it, it writes `mix_no_voice.wav` (music and effects only).
+Give `build_sound2.py` any 90-second narration cut to the same cues; with none it writes music and effects only.
+The narration is an AI voice (Kokoro-82M, Apache 2.0).
 
 Typeface: Sora, SIL Open Font License (`film2/fonts/OFL.txt`).
