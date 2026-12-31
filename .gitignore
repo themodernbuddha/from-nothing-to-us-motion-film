@@ -5,4 +5,5 @@ node_modules/
 scenes/all.js
 .env*
 *.mp4
-output/v3/*.mp3
+output/v*/
+output/preview/
