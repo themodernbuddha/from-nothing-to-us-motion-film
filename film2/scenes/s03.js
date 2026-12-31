@@ -30,8 +30,8 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
     draw(ctx, t) {
       const o = 1 - ss(D - 1.0, D - 0.5, t), a = ss(tNum, tNum + 0.3, t) * o;
       if (a > 0) {
-        FILM.text(ctx, '13.8', 126, 250, { size: 168, weight: 200, track: 0.02, alpha: a, reveal: ss(tNum, tBil, t), color: '255,252,246', glow: 30, drift: 26 });
-        FILM.text(ctx, 'BILLION YEARS AGO', 134, 322, { size: 38, weight: 300, track: 0.44, alpha: ss(tBil - 0.05, tBil + 0.2, t) * o, reveal: ss(tBil - 0.05, tAgo, t), color: '236,240,255', glow: 14 });
+        FILM.text(ctx, '13.8', 126, 250, { size: 168, weight: 200, track: 0.02, alpha: a, reveal: ss(tNum, tBil, t), color: '255,252,246', glow: 30, drift: 26, v: { y: 520, size: 300 } });
+        FILM.text(ctx, 'BILLION YEARS AGO', 134, 322, { size: 38, weight: 300, track: 0.44, alpha: ss(tBil - 0.05, tBil + 0.2, t) * o, reveal: ss(tBil - 0.05, tAgo, t), color: '236,240,255', glow: 14, v: { y: 640, size: 52, track: 0.32, max: 960 } });
       }
     },
     overGain: 1.7, overOcc: 0.6,

@@ -1,7 +1,7 @@
 # From Nothing to Us
 
 A 90-second film about the universe becoming us, drawn entirely by code: no images, footage or 3D models.
-1920×1080, 24 fps, 2160 frames.
+1920×1080 (or 1080×1920 for phones), 24 fps, 2160 frames.
 
 ## How it fits together
 
@@ -28,6 +28,7 @@ Needs Node with Playwright (Chromium), Python 3 with NumPy, and ffmpeg.
 film2/tools/build.sh                     # join the scene files (run after every scene edit)
 cd film2 && node render.js --at "1@0,1@1.4,14@5.3" --scale 0.5 --out out   # stills: scene@seconds
 cd film2 && node render.js --frames 0-2159 --out out                       # every frame
+cd film2 && node render.js --v 1 --frames 0-2159 --out out_vertical         # the 9:16 cut, 1080x1920
 python3 audio/build_sound2.py narration/narration.mp3                      # audio/v2/mix_narration.wav
 ffmpeg -framerate 24 -i film2/out/f%04d.jpg -i audio/v2/mix_narration.wav -c:v libx264 -crf 16 -pix_fmt yuv420p -c:a aac -b:a 320k film.mp4
 ```

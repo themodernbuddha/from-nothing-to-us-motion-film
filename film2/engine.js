@@ -2,7 +2,12 @@
 // a full-frame GLSL field per scene, GPU point-sprite particle layers with sub-frame motion blur, and a 2D overlay.
 // Coordinates in shaders: p.y spans -.5…+.5 (up), p.x spans ±.8889. Overlay coordinates are 1920×1080 (down).
 // All colour is linear HDR until the final pass (exposure, bloom, streaks, ACES, grain). Captions go on last.
-const FILM = (window.FILM = { FPS: 24, W: 1920, H: 1080, scenes: [], P: {} });
+const FILM = (window.FILM = { FPS: 24, scenes: [], P: {} });
+// index.html?v=1 is the vertical (9:16) cut. A scene's `view` then says what the tall frame shows: h = its height in
+// p units (the wide frame is 1 unit tall), x/y = its centre. The wide cut always shows h 1, centred.
+FILM.VERT = /[?&]v=1/.test(location.search);
+FILM.W = FILM.VERT ? 1080 : 1920; FILM.H = FILM.VERT ? 1920 : 1080;
+FILM.pick = (wide, tall) => (FILM.VERT ? tall : wide);
 
 // ------------------------------------------------------------------ maths
 FILM.clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -73,7 +78,7 @@ vec3 starCol(float h){return h<.35?vec3(1.,.82,.62):h<.7?vec3(1.,.97,.93):vec3(.
 `;
 const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
-uniform float uT; uniform vec2 uRes;
+uniform float uT; uniform vec2 uRes; uniform vec4 uView; // uView: centre, half extents in p units
 `;
 const VS = `#version 300 es
 in vec2 a; out vec2 vUv; void main(){vUv=a*.5+.5;gl_Position=vec4(a,0.,1.);}`;
@@ -136,19 +141,19 @@ function setU(u, U) {
 }
 
 // ------------------------------------------------------------------ scenes
-FILM.scene = (i, def) => { FILM.scenes[i] = Object.assign({ U: () => ({}), layers: [], xfadeOut: 0, res: 1, mb: 1, shutter: 0.5, overGain: 1, overOcc: 0 }, def); };
+FILM.scene = (i, def) => { FILM.scenes[i] = Object.assign({ view: { h: 1.45, x: 0, y: 0 }, U: () => ({}), layers: [], xfadeOut: 0, res: 1, mb: 1, shutter: 0.5, overGain: 1, overOcc: 0 }, def); };
 
 function compileScene(s, i) {
   const U0 = s.U(0.01, 0), dec = declare(U0), custom = /#define CUSTOM_PART/.test(s.glsl);
   s.prog = program(VS, `${HEAD}${dec}in vec2 vUv; out vec4 o; uniform sampler2D PT; vec3 partTex(vec2 uv){return texture(PT,uv).rgb;}\n${LIB}\n${s.glsl}
-void main(){vec2 uv=vUv;vec2 p=(uv-.5)*vec2(1.7777778,1.);vec3 c=scene(p,uv);o=vec4(max(c,0.),1.);}`, `scene ${i + 1}`);
+void main(){vec2 uv=vUv;vec2 p=(uv*2.-1.)*uView.zw+uView.xy;vec3 c=scene(p,uv);o=vec4(max(c,0.),1.);}`, `scene ${i + 1}`);
   s.custom = custom;
   s.layers.forEach((L, k) => {
     L.prog = program(`${HEAD}${dec}in vec4 a0; in vec4 a1; uniform float uPx; uniform float uW; out vec3 vC; out vec2 vS;\n${LIB}\n${L.glsl}
 void main(){float size=0.;vec3 col=vec3(0.);vec2 shape=vec2(0.);vec4 q=particle(size,col,shape);
   if(size<=0.||q.w<=0.||!(col.r+col.g+col.b>0.)){gl_Position=vec4(3.,3.,3.,1.);gl_PointSize=1.;vC=vec3(0.);vS=vec2(0.);return;}
   float px=size*2.3*uPx,k=1.;if(px<2.2){k=px*px/4.84;px=2.2;}
-  gl_Position=q;gl_PointSize=min(px,900.);vC=col*k*uW;vS=shape;}`,
+  q.xy=(q.xy*vec2(.8888889,.5)-uView.xy*q.w)/uView.zw;gl_Position=q;gl_PointSize=min(px,900.);vC=col*k*uW;vS=shape;}`,
     `${HEAD}in vec3 vC; in vec2 vS; out vec4 o;
 void main(){float r=length(gl_PointCoord*2.-1.);if(r>1.)discard;
   float soft=(exp(-r*r*4.5)-.0111)/.9889,sharp=smoothstep(.78,.46,r),disc=smoothstep(1.,.9,r)*(.28+.3*r*r);
@@ -167,6 +172,7 @@ const val = (v, t) => (typeof v === 'function' ? v(t) : v);
 function renderScene(i, t, frame, dst) {
   const s = FILM.scenes[i], T = FILM.T, f = 1 / FILM.FPS;
   if (!s.prog) compileScene(s, i);
+  const vw = FILM.VERT ? Object.assign({ h: 1.45, x: 0, y: 0 }, val(s.view, t)) : { h: 1, x: 0, y: 0 }, eh = vw.h / 2, V = [vw.x, vw.y, (eh * FILM.W) / FILM.H, eh], px = FILM.h / vw.h / 1080;
   // particles
   gl.bindFramebuffer(gl.FRAMEBUFFER, T.P.f); gl.viewport(0, 0, T.P.w, T.P.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
@@ -175,7 +181,7 @@ function renderScene(i, t, frame, dst) {
     gl.useProgram(L.prog.p); gl.bindVertexArray(L.vao);
     for (let k = 0; k < n; k++) {
       const tt = t + (n > 1 ? ((k + 0.5) / n - 0.5) * sh * f : 0);
-      setU(L.prog.u, s.U(tt, frame)); gl.uniform1f(L.prog.u.uT, tt); gl.uniform2f(L.prog.u.uRes, FILM.w, FILM.h); gl.uniform1f(L.prog.u.uPx, FILM.scale); gl.uniform1f(L.prog.u.uW, 1 / n);
+      setU(L.prog.u, s.U(tt, frame)); gl.uniform1f(L.prog.u.uT, tt); gl.uniform2f(L.prog.u.uRes, FILM.w, px * 1080); gl.uniform4fv(L.prog.u.uView, V); gl.uniform1f(L.prog.u.uPx, px); gl.uniform1f(L.prog.u.uW, 1 / n);
       gl.drawArrays(gl.POINTS, 0, L.n);
     }
   }
@@ -186,18 +192,18 @@ function renderScene(i, t, frame, dst) {
   gl.blendColor(0, 0, 0, 1 / n); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE);
   for (let k = 0; k < n; k++) {
     const tt = t + (n > 1 ? ((k + 0.5) / n - 0.5) * sh * f : 0);
-    FILM.pass(s.prog, F, { PT: T.P.t }, (u) => { setU(u, s.U(tt, frame)); gl.uniform1f(u.uT, tt); gl.uniform2f(u.uRes, F.w, F.h); });
+    FILM.pass(s.prog, F, { PT: T.P.t }, (u) => { setU(u, s.U(tt, frame)); gl.uniform1f(u.uT, tt); gl.uniform2f(u.uRes, F.w, F.h / vw.h); gl.uniform4fv(u.uView, V); });
   }
   gl.disable(gl.BLEND);
   // overlay
   const c = FILM.octx; c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.shadowBlur = 0; c.clearRect(0, 0, FILM.w, FILM.h);
-  if (s.draw) { c.save(); c.scale(FILM.scale, FILM.scale); s.draw(c, t, frame, s.U(t, frame)); c.restore(); }
+  if (s.draw) { c.save(); c.setTransform(px, 0, 0, px, FILM.w / 2 - (960 + vw.x * 1080) * px, FILM.h / 2 - (540 - vw.y * 1080) * px); s.draw(c, t, frame, s.U(t, frame)); c.restore(); }
   upload(FILM.otex, FILM.ocv);
   FILM.pass(FILM.P.comp, dst, { S: F.t, P: T.P.t, O: FILM.otex }, (u) => { gl.uniform1f(u.pk, s.custom ? 0 : 1); gl.uniform1f(u.og, val(s.overGain, t)); gl.uniform1f(u.oo, val(s.overOcc, t)); });
 }
 
 FILM.init = (scale = 1) => {
-  FILM.scale = scale; FILM.w = Math.round(1920 * scale); FILM.h = Math.round(1080 * scale);
+  FILM.scale = scale; FILM.w = Math.round(FILM.W * scale); FILM.h = Math.round(FILM.H * scale);
   const cv = document.getElementById('gl'); cv.width = FILM.w; cv.height = FILM.h;
   gl = FILM.gl = cv.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false, alpha: false });
   if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('float render targets unavailable');
@@ -224,7 +230,7 @@ FILM.init = (scale = 1) => {
       vec3 b=texture(B1,vUv).rgb*.30+texture(B2,vUv).rgb*.26+texture(B3,vUv).rgb*.20+texture(B4,vUv).rgb*.15+texture(B5,vUv).rgb*.11;
       c+=b*bloom+texture(ST,vUv).rgb*streak*vec3(.55,.75,1.15);
       c*=expo*tint;c=c+lift;float l=dot(c,vec3(.2126,.7152,.0722));c=max(mix(vec3(l),c,sat),0.);
-      float r=dot(d*vec2(1.,.85),d*vec2(1.,.85));c*=1.-vig*smoothstep(.08,.55,r);
+      vec2 vd=res.x>res.y?d*vec2(1.,.85):d*vec2(.78,.92);float r=dot(vd,vd);c*=1.-vig*smoothstep(.08,.55,r);
       c=pow(aces(c*.82),vec3(1./2.2));
       vec2 g=vUv*res;float L=dot(c,vec3(.3,.6,.1));float n=(h(floor(g)+seed*vec2(7.1,3.3))+h(floor(g*.5)+seed*vec2(1.7,9.1))-1.);
       c+=n*grain*(.35+.9*sqrt(L)*(1.-.6*L));c*=fade;
@@ -270,15 +276,29 @@ FILM.render = (frame, opts = {}) => {
   FILM.pass(FILM.P.fin, null, { S: src.t, B1: T.bl[0][0].t, B2: T.bl[1][0].t, B3: T.bl[2][0].t, B4: T.bl[3][0].t, B5: T.bl[4][0].t, ST: st[0].t, CAP: FILM.capTex }, (u) => {
     gl.uniform1f(u.capA, capA);
     for (const k of ['bloom', 'expo', 'grain', 'vig', 'ca', 'streak', 'sat', 'fade']) gl.uniform1f(u[k], post[k]);
-    gl.uniform3fv(u.tint, post.tint); gl.uniform3fv(u.lift, post.lift); gl.uniform2f(u.res, 1920, 1080); gl.uniform1f(u.seed, (frame * 13) % 977);
+    gl.uniform3fv(u.tint, post.tint); gl.uniform3fv(u.lift, post.lift); gl.uniform2f(u.res, FILM.W, FILM.H); gl.uniform1f(u.seed, (frame * 13) % 977);
   });
 };
 
 // ------------------------------------------------------------------ 2D helpers
 const font = (o) => `${o.weight || 300} ${o.size}px Sora`;
 FILM.textWidth = (ctx, s, o) => { ctx.font = font(o); const tr = (o.track || 0) * o.size; let w = 0; for (const ch of s) w += ctx.measureText(ch).width + tr; return w - tr; };
-// tracked title with a soft per-letter light sweep; reveal 0-1
+// word wrap to a width, then narrowed as far as the line count allows so the lines come out even
+FILM.wrap = (ctx, s, max, width) => {
+  const fit = (m) => { const out = []; for (const w of s.split(' ')) { const t = out.length ? `${out[out.length - 1]} ${w}` : w; if (out.length && width(t) <= m) out[out.length - 1] = t; else out.push(w); } return out; };
+  const n = fit(max).length; let m = max; while (m > max * 0.4 && fit(m - 20).length === n && Math.max(...fit(m - 20).map(width)) <= max) m -= 20;
+  return fit(m);
+};
+// tracked title with a soft per-letter light sweep; reveal 0-1. In the vertical cut, o.v = {y, size, x, track, max, lead}
+// sets the title in screen pixels of the 1080x1920 frame, wrapped and centred.
 FILM.text = (ctx, s, x, y, o) => {
+  if (!FILM.VERT || !o.v) return textLine(ctx, s, x, y, o);
+  const q = Object.assign({}, o, o.v, { align: 'center' }), W = (t) => FILM.textWidth(ctx, t, q), L = FILM.wrap(ctx, s, q.max || 930, W), n = s.length + 3; let at = 0;
+  ctx.save(); ctx.setTransform(FILM.scale, 0, 0, FILM.scale, 0, 0);
+  L.forEach((l, i) => { const rv = o.reveal === undefined ? 1 : FILM.clamp((o.reveal * n - at) / (l.length + 3)); textLine(ctx, l, q.x || 540, q.y + (i - (L.length - 1) / 2) * q.size * (q.lead || 1.3), Object.assign(q, { reveal: rv })); at += l.length; });
+  ctx.restore();
+};
+const textLine = (ctx, s, x, y, o) => {
   const w = FILM.textWidth(ctx, s, o), tr = (o.track || 0) * o.size, ch = [...s], n = ch.length, rv = o.reveal ?? 1, soft = o.soft || 3, a = o.alpha ?? 1, col = o.color || '245,240,232';
   let cx = o.align === 'center' ? x - w / 2 : o.align === 'right' ? x - w : x;
   ctx.save(); ctx.font = font(o); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
@@ -305,9 +325,11 @@ FILM.drawCaptions = (ctx, t) => {
   for (const c of FILM.CUES.captions) {
     if (c.hide || t < c.t0 || t > c.t1) continue;
     fade = Math.min(FILM.ss(c.t0, c.t0 + 0.12, t), 1 - FILM.ss(c.t1 - 0.12, c.t1, t));
-    ctx.save(); ctx.font = '400 40px Sora'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.letterSpacing = '0.4px';
-    ctx.shadowColor = 'rgba(0,0,0,.95)'; ctx.fillStyle = 'rgba(0,0,0,.8)'; for (const b of [44, 26, 26, 10, 10]) { ctx.shadowBlur = b * FILM.scale; ctx.fillText(c.text, 960, 985); }
-    ctx.shadowBlur = 0; ctx.fillStyle = '#f7f3ea'; ctx.fillText(c.text, 960, 985); ctx.restore();
+    const sz = FILM.pick(40, 60), y = FILM.pick(985, 1452);
+    ctx.save(); ctx.font = `400 ${sz}px Sora`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.letterSpacing = '0.4px'; ctx.shadowColor = 'rgba(0,0,0,.95)'; ctx.fillStyle = 'rgba(0,0,0,.8)';
+    const L = FILM.VERT ? FILM.wrap(ctx, c.text, 900, (t) => ctx.measureText(t).width) : [c.text], put = () => L.forEach((l, i) => ctx.fillText(l, FILM.W / 2, y + i * sz * 1.28));
+    for (const b of [44, 26, 26, 10, 10]) { ctx.shadowBlur = b * FILM.scale; put(); }
+    ctx.shadowBlur = 0; ctx.fillStyle = '#f7f3ea'; put(); ctx.restore();
   }
   return fade;
 };

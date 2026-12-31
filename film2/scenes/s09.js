@@ -13,6 +13,7 @@
     return FILM.lerp(0.36 * dive, 0.42 + 0.05 * ss(tDied, tBurst, t), back);
   };
   FILM.scene(8, {
+    view: { h: 1.6 },
     xfadeOut: 6,
     U: (t) => ({
       uR: starR(t), uIn: win(t, 1.0, 1.25, tDied - 0.8, tDied - 0.4), uSwell: ss(tDied - 0.3, tBurst, t),
@@ -43,9 +44,9 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
         const a = win(t, t0, t0 + 0.12, t0 + 0.55, t0 + 0.8) * (1 - ss(tDied - 0.6, tDied - 0.4, t));
         if (a <= 0) continue;
         ctx.globalCompositeOperation = 'lighter';
-        FILM.dot(ctx, x - 34, y - 16, 20, '255,236,200', a);
+        if (!FILM.VERT) FILM.dot(ctx, x - 34, y - 16, 20, '255,236,200', a);
         ctx.globalCompositeOperation = 'source-over';
-        FILM.text(ctx, txt, x, y, { size: 46, weight: 300, track: 0.5, alpha: a, reveal: ss(t0, t0 + 0.25, t), color: '255,240,215', glow: 22 });
+        FILM.text(ctx, txt, x, y, { size: 46, weight: 300, track: 0.5, alpha: a, reveal: ss(t0, t0 + 0.25, t), color: '255,240,215', glow: 22, v: { x: { CARBON: 330, OXYGEN: 740, IRON: 380 }[txt], y: { CARBON: 620, OXYGEN: 760, IRON: 1230 }[txt], size: 60, track: 0.36 } });
       }
     },
     overGain: 1.5, overOcc: 0.6,

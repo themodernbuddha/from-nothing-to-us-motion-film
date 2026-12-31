@@ -1,5 +1,5 @@
 // Usage: node render.js [--frames A-B[:step] | --list f1,f2 | --at "3@0.5,3@2.1"] [--scale 1] [--out dir]
-//                       [--fmt jpg|png] [--q 0.95] [--nocap 1]
+//                       [--fmt jpg|png] [--q 0.95] [--nocap 1] [--v 1 for the vertical 9:16 cut]
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, arr) => (v.startsWith('--') ? a.concat([[v.slice(2), arr[i + 1]]]) : a), []));
@@ -10,10 +10,10 @@ const srv = http.createServer((req, res) => { const p = path.join(root, decodeUR
 srv.listen(0, async () => {
   try {
     const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--js-flags=--max-old-space-size=8192'] });
-    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1920 } });
     page.on('console', (m) => { if (['error', 'log'].includes(m.type()) && !/404/.test(m.text())) console.log('[page]', m.text()); });
     page.on('pageerror', (e) => console.log('[pageerror]', e.message));
-    await page.goto(`http://127.0.0.1:${srv.address().port}/index.html`);
+    await page.goto(`http://127.0.0.1:${srv.address().port}/index.html${args.v ? '?v=1' : ''}`);
     await page.waitForFunction(() => window.FONTS_READY === true, null, { timeout: 60000 });
     await page.evaluate((s) => FILM.init(s), scale);
     let frames = [];

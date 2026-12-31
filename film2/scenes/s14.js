@@ -10,9 +10,9 @@
   const tint = (t) => { const s = state(t), i = Math.min(5, Math.floor(s)), f = s - i; return COL[i].map((c, k) => L(c, COL[i + 1][k], f)); };
   const turn = (t) => FILM.easeInOut(ss(tAnd - 0.2, tWhy + 0.12, t)), dash = (t) => Math.pow(FILM.clamp((t - (D - 0.42)) / 0.42), 2.4);
   const pan = (t) => FILM.easeInOut(ss(tM + 0.2, W[0] + 0.1, t));
-  const model = (t) => { const k = turn(t), p = pan(t), mood = state(t), s = ss(W[0] - 0.3, W[0], t); const tilt = s * (1 - k) * (-0.05 * Math.exp(-Math.pow(mood - 0, 2) * 4) + 0.17 * Math.exp(-Math.pow(mood - 2, 2) * 4) - 0.13 * Math.exp(-Math.pow(mood - 3, 2) * 4) - 0.10 * Math.exp(-Math.pow(mood - 5, 2) * 0.5)); return mat.chain(mat.trans(L(-0.34 - 0.40 * p, 0, k), 0.02, 0), mat.rotY(L(Math.PI / 2 - 0.06 + 0.015 * Math.sin(0.5 * t) - 0.12 * p, 0, k)), mat.rotX(tilt)); };
+  const model = (t) => { const k = turn(t), p = pan(t), mood = state(t), s = ss(W[0] - 0.3, W[0], t); const tilt = s * (1 - k) * (-0.05 * Math.exp(-Math.pow(mood - 0, 2) * 4) + 0.17 * Math.exp(-Math.pow(mood - 2, 2) * 4) - 0.13 * Math.exp(-Math.pow(mood - 3, 2) * 4) - 0.10 * Math.exp(-Math.pow(mood - 5, 2) * 0.5)); return mat.chain(mat.trans(L(FILM.pick(-0.34 - 0.40 * p, -0.02 - 0.03 * p), 0, k), 0.02 - FILM.pick(0, 0.16) * p * (1 - k), 0), mat.rotY(L(Math.PI / 2 - 0.06 + 0.015 * Math.sin(0.5 * t) - 0.12 * p, 0, k)), mat.rotX(tilt)); };
   const cam = (t) => { const k = turn(t), e = dash(t); return FILM.camera([L(0, -0.106, e), L(L(-0.12, -0.04, k), 0.028, e), L(L(3.35, 2.1, k), 0.40, e)], [L(0, -0.106, e), L(L(-0.16, -0.05, k), 0.028, e), 0], 30); };
-  const Hd = FILM.pts('head'), Hn = FILM.pts('hand'), N = 26000, CC = [0.66, 0.0, 0];
+  const Hd = FILM.pts('head'), Hn = FILM.pts('hand'), N = 26000, CC = FILM.pick([0.66, 0.0, 0], [0.10, 0.80, 0]);
   // a tree for the imagination, grown in three dimensions
   const R = FILM.rng(1414), tree = [];
   (function grow(p, d, len, w, k) { const q = [p[0] + d[0] * len, p[1] + d[1] * len, p[2] + d[2] * len], n = Math.ceil(len * 900 * (k < 2 ? 2.6 : 1)); for (let i = 0; i < n; i++) { const u = R(); tree.push([p[0] + (q[0] - p[0]) * u + FILM.gauss(R) * w, p[1] + (q[1] - p[1]) * u + FILM.gauss(R) * w * 0.4, p[2] + (q[2] - p[2]) * u + FILM.gauss(R) * w, k / 7]); } if (k >= 6) { for (let i = 0; i < 9; i++) tree.push([q[0] + FILM.gauss(R) * 0.022, q[1] + FILM.gauss(R) * 0.018, q[2] + FILM.gauss(R) * 0.022, 1]); return; } const m = k < 1 ? 4 : R() < 0.4 ? 3 : 2; for (let i = 0; i < m; i++) { const a = R() * 6.28, s = 0.42 + 0.3 * R(); let e = [d[0] + Math.cos(a) * s, d[1] * 0.9 + 0.16, d[2] + Math.sin(a) * s]; const l = Math.hypot(...e); e = e.map((v) => v / l); grow(q, e, len * (0.70 + 0.12 * R()), w * 0.62, k + 1); } })([0, -0.42, 0], [0, 1, 0], 0.21, 0.013, 0);
@@ -20,13 +20,14 @@
   const nodes = Array.from({ length: 150 }, () => { let p; do p = [R() * 2 - 1, R() * 2 - 1, R() * 2 - 1]; while (Math.hypot(...p) > 1); return [p[0] * 0.22, 0.15 + p[1] * 0.24, -0.04 + p[2] * 0.29]; });
   const links = []; nodes.forEach((a, i) => nodes.map((b, j) => [Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), j]).sort((x, y) => x[0] - y[0]).slice(1, 5).forEach(([, j]) => { if (j > i) links.push([a, nodes[j]]); }));
   FILM.scene(13, {
+    view: (t) => ({ h: L(L(1.3, 1.52, pan(t)), 1.2, turn(t)), y: L(L(0.10, 0.17, pan(t)), -0.04, turn(t)) }),
     U: (t) => {
       const c = cam(t), m = model(t), col = tint(t), k = turn(t), on = ss(W[0] - 0.35, W[0] + 0.05, t) * (1 - ss(tIm + 0.1, tIm + 0.5, t));
       const src = FILM.m4.apply(m, [0, 0.16, 0.36]);
       return {
         uVP: c.vp, uModel: m, uCamPos: c.eye, uFocus: L(3.35, 2.1, k), uAper: 2 * (1 - dash(t)), uLight: [0.7 - 0.9 * k, 0.45, 0.6], uSize: 1.35 * (1 + 0.55 * k) * (1 + 4 * dash(t)), uAmt: 0.95,
         uCol: [L(L(0.10, col[0] * 0.55, on), 1.0, k), L(L(0.36, col[1] * 0.55 + 0.05, on), 0.46, k), L(L(0.62, col[2] * 0.55 + 0.08, on), 0.14, k)], uRim: [L(L(0.32, col[0], on * 0.75), 0.16, k), L(L(0.80, col[1] + 0.15, on * 0.75), 0.62, k), L(L(1.0, col[2] + 0.2, on * 0.75), 1.0, k)].map((v) => v * (1 - 0.45 * k)),
-        uEye: ss(tWhy - 0.25, tWhy - 0.02, t), uThink: ss(0.0, tM + 0.35, t) * (1 - k), uTint: col, uS: state(t), uBorn: FILM.easeOut(ss(tAble - 0.1, W[0] + 0.1, t)), uGone: FILM.easeIn(ss(tAnd - 0.12, tWhy - 0.05, t)), uSrc: src.slice(0, 3), uCC: CC, uEnd: ss(D - 0.10, D, t), uTurn: k,
+        uEye: ss(tWhy - 0.25, tWhy - 0.02, t), uThink: ss(0.0, tM + 0.35, t) * (1 - k), uTint: col, uS: state(t), uBorn: FILM.easeOut(ss(tAble - 0.1, W[0] + 0.1, t)), uGone: FILM.easeIn(ss(tAnd - 0.12, tWhy - 0.05, t)), uSrc: src.slice(0, 3), uCC: CC, uCo: FILM.pick([0.355, 0.09], [0.056, 0.535]), uEnd: ss(D - 0.10, D, t), uTurn: k,
       };
     },
     layers: [{ n: Hd.length / 8, mb: (t) => (t > D - 0.4 ? 14 : t > tAnd - 0.25 ? 14 : 1), shutter: 0.8, gen: (i) => Hd.subarray(i * 8, i * 8 + 8), glsl: FILM.GLSL_PC },
@@ -76,7 +77,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
       const a = ss(tAble, W[0], t) * (1 - ss(tAnd - 0.15, tAnd + 0.1, t)); if (a <= 0) return;
       ctx.globalCompositeOperation = 'lighter'; const c = cam(t), s = FILM.project(c.vp, FILM.m4.apply(model(t), [0, 0.16, 0.37]).slice(0, 3)), e = FILM.project(c.vp, CC), col = tint(t).map((v) => Math.round(255 * Math.pow(FILM.clamp(v * 0.8 + 0.2), 0.6))).join(',');
       for (let j = 0; j < 7; j++) {
-        const w = 90 * Math.sin(t * 0.8 + j * 1.7) - 40, X = e[0] - 150 + 26 * Math.cos(j * 2.1 + t), Y = e[1] + 130 * Math.sin(j * 1.9 + t * 0.6), P = (u) => { const v = 1 - u, mx = (s[0] + X) / 2, my = (s[1] + Y) / 2 + w; return [v * v * s[0] + 2 * u * v * mx + u * u * X, v * v * s[1] + 2 * u * v * my + u * u * Y]; };
+        const w = 90 * Math.sin(t * 0.8 + j * 1.7) - 40, X = e[0] - FILM.pick(150, 0) + FILM.pick(26, 90) * Math.cos(j * 2.1 + t), Y = e[1] + FILM.pick(130, 26) * Math.sin(j * 1.9 + t * 0.6) + FILM.pick(0, 150), P = (u) => { const v = 1 - u, mx = (s[0] + X) / 2, my = (s[1] + Y) / 2 + w; return [v * v * s[0] + 2 * u * v * mx + u * u * X, v * v * s[1] + 2 * u * v * my + u * u * Y]; };
         ctx.strokeStyle = `rgba(${col},${0.34 * a})`; ctx.lineWidth = 1.2; ctx.beginPath(); for (let k = 0; k <= 24; k++) { const q = P(k / 24); k ? ctx.lineTo(...q) : ctx.moveTo(...q); } ctx.stroke();
         const q = P((t * 0.9 + j * 0.37) % 1); FILM.dot(ctx, q[0], q[1], 13, col, a);
       }
@@ -86,7 +87,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
 vec3 scene(vec2 p,vec2 uv){
   float t=max(uT,0.);
   vec3 col=mix(rgb(9,24,42),rgb(2,4,10),ss(0.,.85,length(p-vec2(mix(-.30,.16,uTurn),0.))));
-  vec2 c=p-vec2(.355,.09);float on=uBorn*(1.-uGone);
+  vec2 c=p-uCo;float on=uBorn*(1.-uGone);
   col+=uTint*(.075*exp(-dot(c,c)*7.)+.05*pow(fbm(p*3.+vec2(t*.1,0.)),3.)*exp(-dot(c,c)*3.))*on;
   col+=vec3(.85,.92,1.)*starLayer(p*(1.-.02*t),15.,.25,1.4,14.,.3)*.22;
   // through the pupil: the night sky

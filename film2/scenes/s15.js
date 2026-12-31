@@ -29,6 +29,7 @@
   const B = FILM.pts('body'), Hd = FILM.pts('head');
   const feet = FILM.project(bodyCam.vp, [0, 0, 0]);
   FILM.scene(14, {
+    view: (t) => ({ h: 1.42, x: 0, y: 0.02 }),
     U: (t) => {
       const pull = FILM.easeInOut(ss(tBut - 0.1, tLine + 0.3, t));
       return {
@@ -70,7 +71,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
     }, {
       // tiny lights that become the bush of past paths
       n: NB,
-      gen: (i, Rr) => { const b = bushPts[Math.floor(Rr() * bushPts.length)]; return [Rr() * 1920, Rr() * 1080, b[0], b[1], b[2], Rr(), Rr(), 0]; },
+      gen: (i, Rr) => { const b = bushPts[Math.floor(Rr() * bushPts.length)]; return [Rr() * 1920, FILM.VERT ? Rr() * 1640 - 280 : Rr() * 1080, b[0], b[1], b[2], Rr(), Rr(), 0]; },
       glsl: `
 vec4 particle(out float size,out vec3 col,out vec2 shape){
   float vis=uStars*(1.-uDim);
@@ -117,7 +118,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
       const stretch = FILM.easeInOut(ss(tWhat - 0.05, tNow + 0.15, t));
       if (pt > 0) {
         if (stretch > 0.01) {
-          const half = 4 + stretch * 680;
+          const half = 4 + stretch * FILM.pick(680, 350);
           const g = ctx.createLinearGradient(960 - half, 0, 960 + half, 0);
           for (const [o, c, a] of [[0, '255,215,160', 0], [0.12, '255,100,124', 0.5], [0.3, '255,211,106', 0.75], [0.5, '255,240,220', 0.95], [0.7, '85,230,255', 0.75], [0.88, '129,120,255', 0.5], [1, '90,60,200', 0]]) g.addColorStop(o, `rgba(${c},${a * stretch})`);
           ctx.fillStyle = g; ctx.fillRect(960 - half, py - 1.1, half * 2, 2.2);
@@ -128,7 +129,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
       }
       ctx.globalCompositeOperation = 'source-over';
       const ta = ss(tWhat + 0.05, tWhat + 0.6, t);
-      if (ta > 0) FILM.text(ctx, 'WHAT’S NEXT NOW?', 960, 520, { size: 92, weight: 200, track: 0.24, align: 'center', alpha: ta * 0.95, reveal: ss(tWhat + 0.05, tNow + 0.25, t), color: '245,240,232', glow: 16 });
+      if (ta > 0) FILM.text(ctx, 'WHAT’S NEXT NOW?', 960, 520, { size: 92, weight: 200, track: 0.24, align: 'center', alpha: ta * 0.95, reveal: ss(tWhat + 0.05, tNow + 0.25, t), color: '245,240,232', glow: 16, v: { y: 760, size: 128, track: 0.14, max: 780, lead: 1.32 } });
     },
     overGain: 1.4,
     glsl: `

@@ -7,9 +7,10 @@
   const cam = (t) => {
     const k = FILM.easeOut(ss(0, tSt + 0.5, t)), e = FILM.easeIn(ss(tGal - 0.1, D + 0.12, t)), a = 1.9 - 0.62 * k - 0.10 * t, r = L(0.25, 3.0, k), h = L(0.06, 1.55, k);
     const eye = [L(r * Math.cos(a), B[0] + 0.02, e), L(h, B[1] + 0.035, e), L(r * Math.sin(a), B[2] + 0.07, e)], m = ss(0, 0.75, e);
-    return FILM.camera(eye, [L(0.02, B[0], m), L(-0.06, B[1], m), L(0, B[2], m)], 40, [0.10 * (1 - e), 1, 0], 0.005, 80);
+    return FILM.camera(eye, [L(0.02, B[0], m), L(-0.06, B[1], m), L(0, B[2], m)], 40, [FILM.pick(0.10, 0.62) * (1 - e), 1, 0], 0.005, 80);
   };
   FILM.scene(9, {
+    view: { h: 1.62 },
     xfadeOut: 6,
     U: (t) => { const c = cam(t); return { uVP: c.vp, uCamPos: c.eye, uSpin: 0.09 * t, uIn: ss(-0.2, 0.35, t), uDive: ss(tGal + 0.1, D, t), uSun: B }; },
     layers: [{
@@ -39,7 +40,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){vec4 c=uVP*vec4(uSun,1
     }],
     draw(ctx, t) {
       const a = ss(tSt - 0.4, tSt, t) * (1 - ss(tGal + 0.1, tGal + 0.4, t));
-      if (a > 0) FILM.text(ctx, 'A GALAXY AMONG BILLIONS', 960, 150, { size: 38, weight: 300, track: 0.46, align: 'center', alpha: a * 0.95, reveal: ss(tSt - 0.4, tSt + 0.5, t), color: '232,238,255', glow: 14 });
+      if (a > 0) FILM.text(ctx, 'A GALAXY AMONG BILLIONS', 960, 150, { size: 38, weight: 300, track: 0.46, align: 'center', alpha: a * 0.95, reveal: ss(tSt - 0.4, tSt + 0.5, t), color: '232,238,255', glow: 14, v: { y: 440, size: 66, track: 0.24, max: 860, lead: 1.5 } });
     },
     overGain: 1.5,
     glsl: `

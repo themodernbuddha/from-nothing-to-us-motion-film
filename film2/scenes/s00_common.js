@@ -13,7 +13,7 @@
   FILM.camera = (eye, tgt, fov = 35, up = [0, 1, 0], near = 0.02, far = 100) => ({ eye, vp: M.mul(M.persp(fov, 16 / 9, near, far), M.lookAt(eye, tgt, up)) });
   // the head in profile, looking right (scenes 13-14)
   FILM.headCam = FILM.camera([0, -0.12, 3.35], [0, -0.16, 0], 30);
-  FILM.headPose = (t, tilt = 0, lift = 0) => FILM.mat.chain(FILM.mat.trans(-0.34, 0.02 + lift, 0), FILM.mat.rotY(Math.PI / 2 - 0.06 + 0.015 * Math.sin(0.5 * t)), FILM.mat.rotX(tilt));
+  FILM.headPose = (t, tilt = 0, lift = 0) => FILM.mat.chain(FILM.mat.trans(FILM.pick(-0.34, -0.02), 0.02 + lift, 0), FILM.mat.rotY(Math.PI / 2 - 0.06 + 0.015 * Math.sin(0.5 * t)), FILM.mat.rotX(tilt));
   // point cloud: rim-lit, back faces hidden, depth-of-field on distant points
   FILM.GLSL_PC = `
 vec4 particle(out float size,out vec3 col,out vec2 shape){

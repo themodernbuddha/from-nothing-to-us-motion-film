@@ -45,11 +45,11 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
       const o = 1 - ss(tLight - 0.35, tLight - 0.05, t), a = ss(tNum - 0.05, tNum + 0.15, t) * o;
       if (a > 0) {
         const n = Math.round(380000 * FILM.easeOut(ss(tNum - 0.1, tYr, t)) / 100) * 100, s = n.toLocaleString('en-US');
-        FILM.text(ctx, s, 960, 520, { size: 170, weight: 200, track: 0.02, align: 'center', alpha: a, color: '255,250,238', glow: 34 });
-        FILM.text(ctx, 'YEARS LATER', 960, 604, { size: 38, weight: 300, track: 0.5, align: 'center', alpha: ss(tYr - 0.1, tYr + 0.15, t) * o, reveal: ss(tYr - 0.1, tLater, t), color: '255,244,222', glow: 14 });
+        FILM.text(ctx, s, 960, 520, { size: 170, weight: 200, track: 0.02, align: 'center', alpha: a, color: '255,250,238', glow: 34, v: { y: 900, size: 210 } });
+        FILM.text(ctx, 'YEARS LATER', 960, 604, { size: 38, weight: 300, track: 0.5, align: 'center', alpha: ss(tYr - 0.1, tYr + 0.15, t) * o, reveal: ss(tYr - 0.1, tLater, t), color: '255,244,222', glow: 14, v: { y: 1010, size: 56, track: 0.34 } });
       }
       const b = ss(tIt - 0.15, tIt + 0.2, t) * (1 - ss(D - 0.6, D - 0.25, t));
-      if (b > 0) FILM.text(ctx, 'THE OLDEST LIGHT', 960, 186, { size: 40, weight: 300, track: 0.5, align: 'center', alpha: b * 0.95, reveal: ss(tIt - 0.15, tUs, t), color: '255,246,228', glow: 18 });
+      if (b > 0) FILM.text(ctx, 'THE OLDEST LIGHT', 960, 186, { size: 40, weight: 300, track: 0.5, align: 'center', alpha: b * 0.95, reveal: ss(tIt - 0.15, tUs, t), color: '255,246,228', glow: 18, v: { y: 440, size: 72, track: 0.3, max: 800, lead: 1.5 } });
     },
     overGain: 1.7, overOcc: 0.7,
     glsl: `

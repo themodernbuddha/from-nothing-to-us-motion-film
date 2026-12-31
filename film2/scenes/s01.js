@@ -12,6 +12,7 @@
     return FILM.camera([L(0.05 * (1 - k), -0.106, e), L(-0.06, 0.028, e), L(L(3.1, 2.45, k), 0.42, e)], [L(0, -0.106, e), L(-0.13, 0.028, e), 0], 30); };
   const Hd = FILM.pts('head');
   FILM.scene(0, {
+    view: (t) => ({ h: L(1.45, 1.22, ss(tImp, tAnd, t)) }),
     U: (t) => {
       const c = cam(t);
       return {
@@ -51,11 +52,12 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
     mb: (t) => (t < 0.8 ? 5 : t < tImp ? 12 : 1), shutter: 0.75,
     draw(ctx, t) {
       // one phrase at a time, large enough to read with the sound off
-      const P = [['HOW DID', C.w('how') - 0.06, tAll - 0.05, 104], ['EVERYTHING', tAll - 0.05, C.w('come') - 0.03, 132], ['COME FROM', C.w('come') - 0.03, tImp - 0.02, 104], ['NOTHING', tNo + 0.02, tAnd - 0.06, 60], ['AND BECOME', tAnd + 0.04, tUs - 0.05, 84], ['US?', tUs - 0.05, D + 1, 140]];
-      for (const [s, a, b, size] of P) {
+      const big = FILM.pick(1, 0.78), P = [['HOW DID', C.w('how') - 0.06, tAll - 0.05, 104], ['EVERYTHING', tAll - 0.05, C.w('come') - 0.03, 132], ['COME FROM', C.w('come') - 0.03, tImp - 0.02, 104], ['NOTHING', tNo + 0.02, tAnd - 0.06, 60], ['AND BECOME', tAnd + 0.04, tUs - 0.05, 84], ['US?', tUs - 0.05, D + 1, 140]];
+      for (const [s, a, b, base] of P) {
+        const size = base * (s === 'US?' ? 1 / big : big) * (s === 'NOTHING' ? 1.1 : 1);
         if (t < a || t >= b) continue;
         const k = FILM.easeOut(FILM.clamp((t - a) / 0.16)), out = 1 - ss(b - 0.05, b, t), hush = s === 'NOTHING';
-        ctx.save(); ctx.translate(960, hush ? 676 : s === 'US?' ? 985 : 930); const sc = hush ? 1 : L(1.35, 1 + 0.12 * (t - a), k); ctx.scale(sc, sc);
+        ctx.save(); if (FILM.VERT) { ctx.setTransform(FILM.scale, 0, 0, FILM.scale, 0, 0); ctx.translate(540, hush ? 1170 : 1500); } else ctx.translate(960, hush ? 676 : s === 'US?' ? 985 : 930); const sc = hush ? 1 : L(1.35, 1 + 0.12 * (t - a), k); ctx.scale(sc, sc);
         if (!hush) { ctx.save(); ctx.scale(2.1, 0.8); FILM.dot(ctx, 0, -size * 0.45, size * 2.6, '0,0,0', 0.94 * k * out); ctx.restore(); }
         if (!hush) { const w = FILM.textWidth(ctx, s, { size, weight: 400, track: 0.16 }); ctx.save(); ctx.font = `400 ${size}px Sora`; ctx.letterSpacing = `${size * 0.16}px`; ctx.textAlign = 'left'; ctx.fillStyle = `rgba(0,0,0,${0.7 * k * out})`; ctx.shadowColor = `rgba(0,0,0,${k * out})`; for (const b of [46, 22, 22, 9]) { ctx.shadowBlur = b * FILM.scale; ctx.fillText(s, -w / 2, 0); } ctx.restore(); }
         FILM.text(ctx, s, 0, 0, { size, weight: hush ? 200 : 400, track: hush ? L(0.9, 0.62, k) : 0.16, align: 'center', alpha: (hush ? 0.85 * ss(a, a + 0.25, t) : k) * out, color: '255,250,242', glow: hush ? 10 : 26 });

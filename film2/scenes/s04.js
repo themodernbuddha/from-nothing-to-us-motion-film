@@ -52,7 +52,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
     }],
     draw(ctx, t) {
       const a = ss(tSt - 0.15, tSt + 0.25, t) * (1 - ss(D - 0.7, D - 0.3, t)), s = scale(t);
-      if (a > 0) FILM.text(ctx, 'SPACE ITSELF EXPANDS', 960, 168, { size: 40, weight: 300, track: 0.34 + 0.34 * ss(tSt, tBet + 0.6, t), align: 'center', alpha: a * 0.95, reveal: ss(tSt - 0.15, tSt + 0.7, t), color: '224,240,255', glow: 16 });
+      if (a > 0) FILM.text(ctx, 'SPACE ITSELF EXPANDS', 960, 168, { size: 40, weight: 300, track: 0.34 + 0.34 * ss(tSt, tBet + 0.6, t), align: 'center', alpha: a * 0.95, reveal: ss(tSt - 0.15, tSt + 0.7, t), color: '224,240,255', glow: 16, v: { y: 440, size: 72, track: 0.16 + 0.16 * ss(tSt, tBet + 0.6, t), max: 900, lead: 1.5 } });
     },
     overGain: 1.5, overOcc: 0.5,
     glsl: `

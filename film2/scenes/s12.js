@@ -6,6 +6,7 @@
   const C = FILM.cue(11), D = C.dur, ss = FILM.ss, win = FILM.win;
   const tChem = C.w('chemistry'), tLife = C.w('life'), tAnd = C.w('and'), tKept = C.w('kept');
   FILM.scene(11, {
+    view: { h: 1.3, y: 0.06 },
     xfadeOut: 6,
     U: (t) => ({
       uSwirl: 1 - ss(0, 0.75, t), uCell: ss(tLife - 0.55, tLife + 0.1, t) * (1 - ss(tKept + 0.1, tKept + 0.5, t)),

@@ -5,6 +5,7 @@
   const C = FILM.cue(1), D = C.dur, ss = FILM.ss, win = FILM.win;
   const tIf = C.w('if'), tCame = C.w('came'), tE = C.w('earliest'), tT = C.we('trace');
   FILM.scene(1, {
+    view: { h: 1.42 },
     U: (t) => ({
       uFl: Math.exp(-Math.max(t, 0) * 6.5), uDial: ss(0.25, 1.3, t) * (1 - ss(tCame + 0.1, tCame + 0.9, t)), uArc: FILM.easeOut(ss(0.3, tIf + 0.9, t)),
       uHor: FILM.easeInOut(ss(tCame - 0.1, tE + 0.35, t)), uSuck: FILM.easeIn(ss(D - 0.62, D, t)), uBack: -(0.25 * t + 0.35 * t * t), uGlow: ss(tE - 0.2, tT, t),
@@ -25,7 +26,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
     }],
     draw(ctx, t, f, U) {
       const a = ss(tE - 0.02, tE + 0.5, t) * (1 - ss(D - 0.45, D - 0.2, t));
-      if (a > 0) FILM.text(ctx, 'THE EARLIEST MOMENT WE CAN TRACE', 960, 742, { size: 34, weight: 300, track: 0.46, align: 'center', alpha: a * 0.92, reveal: ss(tE - 0.02, tT - 0.1, t), color: '226,216,255', glow: 16 });
+      if (a > 0) FILM.text(ctx, 'THE EARLIEST MOMENT WE CAN TRACE', 960, 742, { size: 34, weight: 300, track: 0.46, align: 'center', alpha: a * 0.92, reveal: ss(tE - 0.02, tT - 0.1, t), color: '226,216,255', glow: 16, v: { y: 1262, size: 46, track: 0.24, max: 940, lead: 1.6 } });
     },
     overGain: 1.4,
     glsl: `

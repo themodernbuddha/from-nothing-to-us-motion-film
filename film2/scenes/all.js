@@ -13,7 +13,7 @@
   FILM.camera = (eye, tgt, fov = 35, up = [0, 1, 0], near = 0.02, far = 100) => ({ eye, vp: M.mul(M.persp(fov, 16 / 9, near, far), M.lookAt(eye, tgt, up)) });
   // the head in profile, looking right (scenes 13-14)
   FILM.headCam = FILM.camera([0, -0.12, 3.35], [0, -0.16, 0], 30);
-  FILM.headPose = (t, tilt = 0, lift = 0) => FILM.mat.chain(FILM.mat.trans(-0.34, 0.02 + lift, 0), FILM.mat.rotY(Math.PI / 2 - 0.06 + 0.015 * Math.sin(0.5 * t)), FILM.mat.rotX(tilt));
+  FILM.headPose = (t, tilt = 0, lift = 0) => FILM.mat.chain(FILM.mat.trans(FILM.pick(-0.34, -0.02), 0.02 + lift, 0), FILM.mat.rotY(Math.PI / 2 - 0.06 + 0.015 * Math.sin(0.5 * t)), FILM.mat.rotX(tilt));
   // point cloud: rim-lit, back faces hidden, depth-of-field on distant points
   FILM.GLSL_PC = `
 vec4 particle(out float size,out vec3 col,out vec2 shape){
@@ -69,6 +69,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
     return FILM.camera([L(0.05 * (1 - k), -0.106, e), L(-0.06, 0.028, e), L(L(3.1, 2.45, k), 0.42, e)], [L(0, -0.106, e), L(-0.13, 0.028, e), 0], 30); };
   const Hd = FILM.pts('head');
   FILM.scene(0, {
+    view: (t) => ({ h: L(1.45, 1.22, ss(tImp, tAnd, t)) }),
     U: (t) => {
       const c = cam(t);
       return {
@@ -108,11 +109,12 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
     mb: (t) => (t < 0.8 ? 5 : t < tImp ? 12 : 1), shutter: 0.75,
     draw(ctx, t) {
       // one phrase at a time, large enough to read with the sound off
-      const P = [['HOW DID', C.w('how') - 0.06, tAll - 0.05, 104], ['EVERYTHING', tAll - 0.05, C.w('come') - 0.03, 132], ['COME FROM', C.w('come') - 0.03, tImp - 0.02, 104], ['NOTHING', tNo + 0.02, tAnd - 0.06, 60], ['AND BECOME', tAnd + 0.04, tUs - 0.05, 84], ['US?', tUs - 0.05, D + 1, 140]];
-      for (const [s, a, b, size] of P) {
+      const big = FILM.pick(1, 0.78), P = [['HOW DID', C.w('how') - 0.06, tAll - 0.05, 104], ['EVERYTHING', tAll - 0.05, C.w('come') - 0.03, 132], ['COME FROM', C.w('come') - 0.03, tImp - 0.02, 104], ['NOTHING', tNo + 0.02, tAnd - 0.06, 60], ['AND BECOME', tAnd + 0.04, tUs - 0.05, 84], ['US?', tUs - 0.05, D + 1, 140]];
+      for (const [s, a, b, base] of P) {
+        const size = base * (s === 'US?' ? 1 / big : big) * (s === 'NOTHING' ? 1.1 : 1);
         if (t < a || t >= b) continue;
         const k = FILM.easeOut(FILM.clamp((t - a) / 0.16)), out = 1 - ss(b - 0.05, b, t), hush = s === 'NOTHING';
-        ctx.save(); ctx.translate(960, hush ? 676 : s === 'US?' ? 985 : 930); const sc = hush ? 1 : L(1.35, 1 + 0.12 * (t - a), k); ctx.scale(sc, sc);
+        ctx.save(); if (FILM.VERT) { ctx.setTransform(FILM.scale, 0, 0, FILM.scale, 0, 0); ctx.translate(540, hush ? 1170 : 1500); } else ctx.translate(960, hush ? 676 : s === 'US?' ? 985 : 930); const sc = hush ? 1 : L(1.35, 1 + 0.12 * (t - a), k); ctx.scale(sc, sc);
         if (!hush) { ctx.save(); ctx.scale(2.1, 0.8); FILM.dot(ctx, 0, -size * 0.45, size * 2.6, '0,0,0', 0.94 * k * out); ctx.restore(); }
         if (!hush) { const w = FILM.textWidth(ctx, s, { size, weight: 400, track: 0.16 }); ctx.save(); ctx.font = `400 ${size}px Sora`; ctx.letterSpacing = `${size * 0.16}px`; ctx.textAlign = 'left'; ctx.fillStyle = `rgba(0,0,0,${0.7 * k * out})`; ctx.shadowColor = `rgba(0,0,0,${k * out})`; for (const b of [46, 22, 22, 9]) { ctx.shadowBlur = b * FILM.scale; ctx.fillText(s, -w / 2, 0); } ctx.restore(); }
         FILM.text(ctx, s, 0, 0, { size, weight: hush ? 200 : 400, track: hush ? L(0.9, 0.62, k) : 0.16, align: 'center', alpha: (hush ? 0.85 * ss(a, a + 0.25, t) : k) * out, color: '255,250,242', glow: hush ? 10 : 26 });
@@ -231,6 +233,7 @@ vec3 scene(vec2 p,vec2 uv){
   const C = FILM.cue(1), D = C.dur, ss = FILM.ss, win = FILM.win;
   const tIf = C.w('if'), tCame = C.w('came'), tE = C.w('earliest'), tT = C.we('trace');
   FILM.scene(1, {
+    view: { h: 1.42 },
     U: (t) => ({
       uFl: Math.exp(-Math.max(t, 0) * 6.5), uDial: ss(0.25, 1.3, t) * (1 - ss(tCame + 0.1, tCame + 0.9, t)), uArc: FILM.easeOut(ss(0.3, tIf + 0.9, t)),
       uHor: FILM.easeInOut(ss(tCame - 0.1, tE + 0.35, t)), uSuck: FILM.easeIn(ss(D - 0.62, D, t)), uBack: -(0.25 * t + 0.35 * t * t), uGlow: ss(tE - 0.2, tT, t),
@@ -251,7 +254,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
     }],
     draw(ctx, t, f, U) {
       const a = ss(tE - 0.02, tE + 0.5, t) * (1 - ss(D - 0.45, D - 0.2, t));
-      if (a > 0) FILM.text(ctx, 'THE EARLIEST MOMENT WE CAN TRACE', 960, 742, { size: 34, weight: 300, track: 0.46, align: 'center', alpha: a * 0.92, reveal: ss(tE - 0.02, tT - 0.1, t), color: '226,216,255', glow: 16 });
+      if (a > 0) FILM.text(ctx, 'THE EARLIEST MOMENT WE CAN TRACE', 960, 742, { size: 34, weight: 300, track: 0.46, align: 'center', alpha: a * 0.92, reveal: ss(tE - 0.02, tT - 0.1, t), color: '226,216,255', glow: 16, v: { y: 1262, size: 46, track: 0.24, max: 940, lead: 1.6 } });
     },
     overGain: 1.4,
     glsl: `
@@ -319,8 +322,8 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
     draw(ctx, t) {
       const o = 1 - ss(D - 1.0, D - 0.5, t), a = ss(tNum, tNum + 0.3, t) * o;
       if (a > 0) {
-        FILM.text(ctx, '13.8', 126, 250, { size: 168, weight: 200, track: 0.02, alpha: a, reveal: ss(tNum, tBil, t), color: '255,252,246', glow: 30, drift: 26 });
-        FILM.text(ctx, 'BILLION YEARS AGO', 134, 322, { size: 38, weight: 300, track: 0.44, alpha: ss(tBil - 0.05, tBil + 0.2, t) * o, reveal: ss(tBil - 0.05, tAgo, t), color: '236,240,255', glow: 14 });
+        FILM.text(ctx, '13.8', 126, 250, { size: 168, weight: 200, track: 0.02, alpha: a, reveal: ss(tNum, tBil, t), color: '255,252,246', glow: 30, drift: 26, v: { y: 520, size: 300 } });
+        FILM.text(ctx, 'BILLION YEARS AGO', 134, 322, { size: 38, weight: 300, track: 0.44, alpha: ss(tBil - 0.05, tBil + 0.2, t) * o, reveal: ss(tBil - 0.05, tAgo, t), color: '236,240,255', glow: 14, v: { y: 640, size: 52, track: 0.32, max: 960 } });
       }
     },
     overGain: 1.7, overOcc: 0.6,
@@ -415,7 +418,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
     }],
     draw(ctx, t) {
       const a = ss(tSt - 0.15, tSt + 0.25, t) * (1 - ss(D - 0.7, D - 0.3, t)), s = scale(t);
-      if (a > 0) FILM.text(ctx, 'SPACE ITSELF EXPANDS', 960, 168, { size: 40, weight: 300, track: 0.34 + 0.34 * ss(tSt, tBet + 0.6, t), align: 'center', alpha: a * 0.95, reveal: ss(tSt - 0.15, tSt + 0.7, t), color: '224,240,255', glow: 16 });
+      if (a > 0) FILM.text(ctx, 'SPACE ITSELF EXPANDS', 960, 168, { size: 40, weight: 300, track: 0.34 + 0.34 * ss(tSt, tBet + 0.6, t), align: 'center', alpha: a * 0.95, reveal: ss(tSt - 0.15, tSt + 0.7, t), color: '224,240,255', glow: 16, v: { y: 440, size: 72, track: 0.16 + 0.16 * ss(tSt, tBet + 0.6, t), max: 900, lead: 1.5 } });
     },
     overGain: 1.5, overOcc: 0.5,
     glsl: `
@@ -586,11 +589,11 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
       const o = 1 - ss(tLight - 0.35, tLight - 0.05, t), a = ss(tNum - 0.05, tNum + 0.15, t) * o;
       if (a > 0) {
         const n = Math.round(380000 * FILM.easeOut(ss(tNum - 0.1, tYr, t)) / 100) * 100, s = n.toLocaleString('en-US');
-        FILM.text(ctx, s, 960, 520, { size: 170, weight: 200, track: 0.02, align: 'center', alpha: a, color: '255,250,238', glow: 34 });
-        FILM.text(ctx, 'YEARS LATER', 960, 604, { size: 38, weight: 300, track: 0.5, align: 'center', alpha: ss(tYr - 0.1, tYr + 0.15, t) * o, reveal: ss(tYr - 0.1, tLater, t), color: '255,244,222', glow: 14 });
+        FILM.text(ctx, s, 960, 520, { size: 170, weight: 200, track: 0.02, align: 'center', alpha: a, color: '255,250,238', glow: 34, v: { y: 900, size: 210 } });
+        FILM.text(ctx, 'YEARS LATER', 960, 604, { size: 38, weight: 300, track: 0.5, align: 'center', alpha: ss(tYr - 0.1, tYr + 0.15, t) * o, reveal: ss(tYr - 0.1, tLater, t), color: '255,244,222', glow: 14, v: { y: 1010, size: 56, track: 0.34 } });
       }
       const b = ss(tIt - 0.15, tIt + 0.2, t) * (1 - ss(D - 0.6, D - 0.25, t));
-      if (b > 0) FILM.text(ctx, 'THE OLDEST LIGHT', 960, 186, { size: 40, weight: 300, track: 0.5, align: 'center', alpha: b * 0.95, reveal: ss(tIt - 0.15, tUs, t), color: '255,246,228', glow: 18 });
+      if (b > 0) FILM.text(ctx, 'THE OLDEST LIGHT', 960, 186, { size: 40, weight: 300, track: 0.5, align: 'center', alpha: b * 0.95, reveal: ss(tIt - 0.15, tUs, t), color: '255,246,228', glow: 18, v: { y: 440, size: 72, track: 0.3, max: 800, lead: 1.5 } });
     },
     overGain: 1.7, overOcc: 0.7,
     glsl: `
@@ -627,6 +630,7 @@ vec3 scene(vec2 p,vec2 uv){
   const ign = [[0.10, 0.0, tLit - 0.06, 1.0], [-0.42, 0.20, tLit + 0.13, 0.5], [0.56, -0.24, tLit + 0.24, 0.55], [-0.70, 0.33, tLit + 0.33, 0.34], [0.74, 0.27, tLit + 0.40, 0.3], [-0.24, -0.30, tLit + 0.46, 0.3]];
   const spin = (t) => 0.25 * t + 1.1 * Math.pow(Math.max(t - tG, 0), 1.7) * 0.35;
   FILM.scene(7, {
+    view: { h: 1.4, x: 0.08 },
     U: (t) => ({ uG: 0.14 * ss(0.5, tG - 0.3, t) + 0.86 * ss(tG - 0.35, tU + 0.2, t), uSp: FILM.easeInOut(ss(tGas - 0.5, tLit, t)), uRot: spin(t), uIgn: { type: 'vec4', n: 6, data: ign.flat() }, uOut: ss(D - 0.42, D, t), uZoom: 1 + 0.22 * ss(tG, tLit, t) - 0.34 * FILM.easeOut(ss(tLit, D, t)) }),
     layers: [{
       // infalling gas, traced as fine grains on spiral paths
@@ -689,6 +693,7 @@ vec3 scene(vec2 p,vec2 uv){
     return FILM.lerp(0.36 * dive, 0.42 + 0.05 * ss(tDied, tBurst, t), back);
   };
   FILM.scene(8, {
+    view: { h: 1.6 },
     xfadeOut: 6,
     U: (t) => ({
       uR: starR(t), uIn: win(t, 1.0, 1.25, tDied - 0.8, tDied - 0.4), uSwell: ss(tDied - 0.3, tBurst, t),
@@ -719,9 +724,9 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
         const a = win(t, t0, t0 + 0.12, t0 + 0.55, t0 + 0.8) * (1 - ss(tDied - 0.6, tDied - 0.4, t));
         if (a <= 0) continue;
         ctx.globalCompositeOperation = 'lighter';
-        FILM.dot(ctx, x - 34, y - 16, 20, '255,236,200', a);
+        if (!FILM.VERT) FILM.dot(ctx, x - 34, y - 16, 20, '255,236,200', a);
         ctx.globalCompositeOperation = 'source-over';
-        FILM.text(ctx, txt, x, y, { size: 46, weight: 300, track: 0.5, alpha: a, reveal: ss(t0, t0 + 0.25, t), color: '255,240,215', glow: 22 });
+        FILM.text(ctx, txt, x, y, { size: 46, weight: 300, track: 0.5, alpha: a, reveal: ss(t0, t0 + 0.25, t), color: '255,240,215', glow: 22, v: { x: { CARBON: 330, OXYGEN: 740, IRON: 380 }[txt], y: { CARBON: 620, OXYGEN: 760, IRON: 1230 }[txt], size: 60, track: 0.36 } });
       }
     },
     overGain: 1.5, overOcc: 0.6,
@@ -809,9 +814,10 @@ vec3 scene(vec2 p,vec2 uv){
   const cam = (t) => {
     const k = FILM.easeOut(ss(0, tSt + 0.5, t)), e = FILM.easeIn(ss(tGal - 0.1, D + 0.12, t)), a = 1.9 - 0.62 * k - 0.10 * t, r = L(0.25, 3.0, k), h = L(0.06, 1.55, k);
     const eye = [L(r * Math.cos(a), B[0] + 0.02, e), L(h, B[1] + 0.035, e), L(r * Math.sin(a), B[2] + 0.07, e)], m = ss(0, 0.75, e);
-    return FILM.camera(eye, [L(0.02, B[0], m), L(-0.06, B[1], m), L(0, B[2], m)], 40, [0.10 * (1 - e), 1, 0], 0.005, 80);
+    return FILM.camera(eye, [L(0.02, B[0], m), L(-0.06, B[1], m), L(0, B[2], m)], 40, [FILM.pick(0.10, 0.62) * (1 - e), 1, 0], 0.005, 80);
   };
   FILM.scene(9, {
+    view: { h: 1.62 },
     xfadeOut: 6,
     U: (t) => { const c = cam(t); return { uVP: c.vp, uCamPos: c.eye, uSpin: 0.09 * t, uIn: ss(-0.2, 0.35, t), uDive: ss(tGal + 0.1, D, t), uSun: B }; },
     layers: [{
@@ -841,7 +847,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){vec4 c=uVP*vec4(uSun,1
     }],
     draw(ctx, t) {
       const a = ss(tSt - 0.4, tSt, t) * (1 - ss(tGal + 0.1, tGal + 0.4, t));
-      if (a > 0) FILM.text(ctx, 'A GALAXY AMONG BILLIONS', 960, 150, { size: 38, weight: 300, track: 0.46, align: 'center', alpha: a * 0.95, reveal: ss(tSt - 0.4, tSt + 0.5, t), color: '232,238,255', glow: 14 });
+      if (a > 0) FILM.text(ctx, 'A GALAXY AMONG BILLIONS', 960, 150, { size: 38, weight: 300, track: 0.46, align: 'center', alpha: a * 0.95, reveal: ss(tSt - 0.4, tSt + 0.5, t), color: '232,238,255', glow: 14, v: { y: 440, size: 66, track: 0.24, max: 860, lead: 1.5 } });
     },
     overGain: 1.5,
     glsl: `
@@ -866,6 +872,7 @@ vec3 scene(vec2 p,vec2 uv){
   const tStar = C.w('star'), tOne = C.w('one', 1), tWorld = C.w('world'), tLiq = C.w('liquid'), tWater = C.w('water');
   const cut = tOne - 0.12;
   FILM.scene(10, {
+    view: (t) => ({ h: 1.6 - 0.2 * ss(tOne, tWater, t), x: 0.10 * ss(cut - 0.3, cut, t) * (1 - ss(tWater + 0.1, D, t)) }),
     xfadeOut: 6,
     U: (t) => ({
       uDisk: 1 - ss(cut - 0.35, cut + 0.12, t), uPl: ss(cut - 0.22, cut + 0.2, t), uPush: FILM.easeIn(ss(cut - 0.65, cut + 0.15, t)), uOrb: 0.5 * t,
@@ -946,6 +953,7 @@ vec3 scene(vec2 p,vec2 uv){
   const C = FILM.cue(11), D = C.dur, ss = FILM.ss, win = FILM.win;
   const tChem = C.w('chemistry'), tLife = C.w('life'), tAnd = C.w('and'), tKept = C.w('kept');
   FILM.scene(11, {
+    view: { h: 1.3, y: 0.06 },
     xfadeOut: 6,
     U: (t) => ({
       uSwirl: 1 - ss(0, 0.75, t), uCell: ss(tLife - 0.55, tLife + 0.1, t) * (1 - ss(tKept + 0.1, tKept + 0.5, t)),
@@ -1047,21 +1055,22 @@ vec3 scene(vec2 p,vec2 uv){
   const C = FILM.cue(12), D = C.dur, ss = FILM.ss, win = FILM.win, M = FILM.m4;
   const tSen = C.w('sensation'), tMem = C.w('memory'), tMov = C.w('movement'), R = FILM.rng(1313);
   // the nerve: a branching tree; each segment knows its distance from the root
-  const segs = []; let tip = null;
+  const segs = [], root = FILM.pick([-0.50, -0.10], [0.03, -0.40]); let tip = null;
   (function grow(x, y, a, len, d, dist, main) {
     const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len; segs.push([x, y, x2, y2, d, dist, dist + len, main ? 1 : 0]);
     if (d >= 7) { if (main) tip = [x2, y2, dist + len]; return; }
     const n = R() < 0.25 && d > 1 ? 3 : 2; for (let k = 0; k < n; k++) grow(x2, y2, a + (k - (n - 1) / 2) * (0.62 + 0.25 * R()) + (R() - 0.5) * 0.3 + (main && k === n - 1 ? 0.02 : 0), len * (0.76 + 0.12 * R()), d + 1, dist + len, main && k === n - 1);
-  })(-0.50, -0.10, 0.06, 0.20, 0, 0, true);
+  })(root[0], root[1], FILM.pick(0.06, 1.62), 0.20, 0, 0, true);
   const lenAll = tip[2], pts = [];
   for (const s of segs) { const n = Math.ceil(Math.hypot(s[2] - s[0], s[3] - s[1]) * 620 * (1.7 - s[4] * 0.13)); for (let k = 0; k < n; k++) { const u = (k + R()) / n, w = 0.0062 * Math.pow(0.72, s[4]); pts.push([s[0] + (s[2] - s[0]) * u + FILM.gauss(R) * w, s[1] + (s[3] - s[1]) * u + FILM.gauss(R) * w, s[5] + (s[6] - s[5]) * u, s[4], R(), s[7], R(), R()]); } }
   // the fish: a tapered body with fins; the head points it will become, with their light worked out in advance
   const Hd = FILM.pts('head'), pose = FILM.headPose(0), eye = FILM.headCam.eye, NF = 26000;
   const fish = (Q) => { const u = Q(); if (u < 0.76) { const s = Math.pow(Q(), 0.9), a = Q() * 6.2832, r = 0.108 * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.62)), 0.85) * (1 - 0.35 * s) + 0.006; return [0.40 - s * 0.72, r * Math.sin(a) * (Math.abs(Math.sin(a)) ** 0.25), Math.cos(a)]; } if (u < 0.91) { const k = Q(), v = (Q() * 2 - 1); return [-0.31 - 0.17 * k * (0.55 + 0.45 * Math.abs(v)), v * (0.03 + 0.13 * k), 0.2]; } if (u < 0.965) { const k = Q(); return [0.10 - 0.24 * k, 0.115 + 0.075 * Math.sin(Math.PI * k) * Q(), 0.2]; } const k = Q(); return [0.12 - 0.13 * k, -0.07 - 0.09 * k * Q(), 0.6]; };
   FILM.scene(12, {
+    view: (t) => ({ h: FILM.lerp(1.52, 1.3, ss(tMov, D, t)), y: FILM.lerp(0, 0.10, ss(tMov, D, t)) }),
     U: (t) => ({
       uNerve: ss(0, 0.35, t) * (1 - ss(tMem - 0.35, tMem + 0.05, t)), uGrow: FILM.easeOut(ss(-0.1, 1.15, t)) * lenAll * 1.02, uIn: lenAll * (1 - ss(tSen + 0.04, tSen + 0.62, t)), uInA: win(t, tSen + 0.02, tSen + 0.06, tSen + 0.60, tSen + 0.72),
-      uOutP: lenAll * 1.1 * ss(tSen + 0.70, tSen + 1.25, t), uOutA: win(t, tSen + 0.68, tSen + 0.72, tSen + 1.18, tSen + 1.3), uTouch: t - tSen, uTip: [tip[0], tip[1]],
+      uOutP: lenAll * 1.1 * ss(tSen + 0.70, tSen + 1.25, t), uOutA: win(t, tSen + 0.68, tSen + 0.72, tSen + 1.18, tSen + 1.3), uTouch: t - tSen, uTip: [tip[0], tip[1]], uRoot: root, uFs: FILM.pick(1.45, 0.78),
       uFish: ss(tMem - 0.42, tMem + 0.12, t), uMemo: t - tMem, uSwim: ss(tMov - 0.25, tMov + 0.2, t), uMorph: FILM.easeInOut(ss(tMov + 0.02, D - 0.06, t)),
     }),
     layers: [{
@@ -1086,7 +1095,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
   vec3 f=a0.xyz;float s=.40-f.x;                                   // distance back from the nose
   float amp=mix(.010,.055,uSwim),ph=uT*mix(4.,11.,uSwim);f.y+=0.;
   vec2 q=f.xy;q.y+=amp*sin(s*7.-ph)*s*1.6;q.x+=.18*uSwim*(uT-${tMov.toFixed(3)})-.02;
-  vec2 fr=vec2(a0.w,a1.w)-.5;q+=fr*(1.-uFish)*1.1;q=rot(-.06)*q*1.45;
+  vec2 fr=vec2(a0.w,a1.w)-.5;q+=fr*(1.-uFish)*1.1;q=rot(-.06)*q*uFs;
   vec2 A=vec2(q.x/.8889,q.y/.5),B=a1.xy;float k=clamp(uMorph*1.5-.5*a0.w,0.,1.);k=k*k*(3.-2.*k);
   vec2 P=mix(A,B,k);P+=.35*sin(3.14159*k)*vec2(fr.y,-fr.x);
   // the remembered pattern: the same few places light in the same order, again and again
@@ -1112,7 +1121,7 @@ vec3 scene(vec2 p,vec2 uv){
     if(e>0.)for(int i=0;i<3;i++){float w=r-(e-float(i)*.10)*.42;col+=rgb(255,220,160)*step(float(i)*.10,e)*.9*exp(-w*w*26000.)*1.6*exp(-e*4.);}
     if(e>0.)col+=rgb(255,236,200)*2.4*exp(-e*12.)*exp(-r*r/.003);}
   // the cell body at the root answers
-  vec2 rt=vec2(-.50,-.10)*(1.+.05*uT);float l=length((p-rt)*vec2(1.,1.15));float fire=exp(-pow((e-.66)/.09,2.));
+  vec2 rt=uRoot*(1.+.05*uT);float l=length((p-rt)*vec2(1.,1.15));float fire=exp(-pow((e-.66)/.09,2.));
   col+=mix(rgb(40,160,170),rgb(190,255,230),fire)*(.55*exp(-l*l/.0011)+.10*exp(-l*16.))*uNerve*(1.+fire*4.);
   return col;
 }`,
@@ -1131,9 +1140,9 @@ vec3 scene(vec2 p,vec2 uv){
   const tint = (t) => { const s = state(t), i = Math.min(5, Math.floor(s)), f = s - i; return COL[i].map((c, k) => L(c, COL[i + 1][k], f)); };
   const turn = (t) => FILM.easeInOut(ss(tAnd - 0.2, tWhy + 0.12, t)), dash = (t) => Math.pow(FILM.clamp((t - (D - 0.42)) / 0.42), 2.4);
   const pan = (t) => FILM.easeInOut(ss(tM + 0.2, W[0] + 0.1, t));
-  const model = (t) => { const k = turn(t), p = pan(t), mood = state(t), s = ss(W[0] - 0.3, W[0], t); const tilt = s * (1 - k) * (-0.05 * Math.exp(-Math.pow(mood - 0, 2) * 4) + 0.17 * Math.exp(-Math.pow(mood - 2, 2) * 4) - 0.13 * Math.exp(-Math.pow(mood - 3, 2) * 4) - 0.10 * Math.exp(-Math.pow(mood - 5, 2) * 0.5)); return mat.chain(mat.trans(L(-0.34 - 0.40 * p, 0, k), 0.02, 0), mat.rotY(L(Math.PI / 2 - 0.06 + 0.015 * Math.sin(0.5 * t) - 0.12 * p, 0, k)), mat.rotX(tilt)); };
+  const model = (t) => { const k = turn(t), p = pan(t), mood = state(t), s = ss(W[0] - 0.3, W[0], t); const tilt = s * (1 - k) * (-0.05 * Math.exp(-Math.pow(mood - 0, 2) * 4) + 0.17 * Math.exp(-Math.pow(mood - 2, 2) * 4) - 0.13 * Math.exp(-Math.pow(mood - 3, 2) * 4) - 0.10 * Math.exp(-Math.pow(mood - 5, 2) * 0.5)); return mat.chain(mat.trans(L(FILM.pick(-0.34 - 0.40 * p, -0.02 - 0.03 * p), 0, k), 0.02 - FILM.pick(0, 0.16) * p * (1 - k), 0), mat.rotY(L(Math.PI / 2 - 0.06 + 0.015 * Math.sin(0.5 * t) - 0.12 * p, 0, k)), mat.rotX(tilt)); };
   const cam = (t) => { const k = turn(t), e = dash(t); return FILM.camera([L(0, -0.106, e), L(L(-0.12, -0.04, k), 0.028, e), L(L(3.35, 2.1, k), 0.40, e)], [L(0, -0.106, e), L(L(-0.16, -0.05, k), 0.028, e), 0], 30); };
-  const Hd = FILM.pts('head'), Hn = FILM.pts('hand'), N = 26000, CC = [0.66, 0.0, 0];
+  const Hd = FILM.pts('head'), Hn = FILM.pts('hand'), N = 26000, CC = FILM.pick([0.66, 0.0, 0], [0.10, 0.80, 0]);
   // a tree for the imagination, grown in three dimensions
   const R = FILM.rng(1414), tree = [];
   (function grow(p, d, len, w, k) { const q = [p[0] + d[0] * len, p[1] + d[1] * len, p[2] + d[2] * len], n = Math.ceil(len * 900 * (k < 2 ? 2.6 : 1)); for (let i = 0; i < n; i++) { const u = R(); tree.push([p[0] + (q[0] - p[0]) * u + FILM.gauss(R) * w, p[1] + (q[1] - p[1]) * u + FILM.gauss(R) * w * 0.4, p[2] + (q[2] - p[2]) * u + FILM.gauss(R) * w, k / 7]); } if (k >= 6) { for (let i = 0; i < 9; i++) tree.push([q[0] + FILM.gauss(R) * 0.022, q[1] + FILM.gauss(R) * 0.018, q[2] + FILM.gauss(R) * 0.022, 1]); return; } const m = k < 1 ? 4 : R() < 0.4 ? 3 : 2; for (let i = 0; i < m; i++) { const a = R() * 6.28, s = 0.42 + 0.3 * R(); let e = [d[0] + Math.cos(a) * s, d[1] * 0.9 + 0.16, d[2] + Math.sin(a) * s]; const l = Math.hypot(...e); e = e.map((v) => v / l); grow(q, e, len * (0.70 + 0.12 * R()), w * 0.62, k + 1); } })([0, -0.42, 0], [0, 1, 0], 0.21, 0.013, 0);
@@ -1141,13 +1150,14 @@ vec3 scene(vec2 p,vec2 uv){
   const nodes = Array.from({ length: 150 }, () => { let p; do p = [R() * 2 - 1, R() * 2 - 1, R() * 2 - 1]; while (Math.hypot(...p) > 1); return [p[0] * 0.22, 0.15 + p[1] * 0.24, -0.04 + p[2] * 0.29]; });
   const links = []; nodes.forEach((a, i) => nodes.map((b, j) => [Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), j]).sort((x, y) => x[0] - y[0]).slice(1, 5).forEach(([, j]) => { if (j > i) links.push([a, nodes[j]]); }));
   FILM.scene(13, {
+    view: (t) => ({ h: L(L(1.3, 1.52, pan(t)), 1.2, turn(t)), y: L(L(0.10, 0.17, pan(t)), -0.04, turn(t)) }),
     U: (t) => {
       const c = cam(t), m = model(t), col = tint(t), k = turn(t), on = ss(W[0] - 0.35, W[0] + 0.05, t) * (1 - ss(tIm + 0.1, tIm + 0.5, t));
       const src = FILM.m4.apply(m, [0, 0.16, 0.36]);
       return {
         uVP: c.vp, uModel: m, uCamPos: c.eye, uFocus: L(3.35, 2.1, k), uAper: 2 * (1 - dash(t)), uLight: [0.7 - 0.9 * k, 0.45, 0.6], uSize: 1.35 * (1 + 0.55 * k) * (1 + 4 * dash(t)), uAmt: 0.95,
         uCol: [L(L(0.10, col[0] * 0.55, on), 1.0, k), L(L(0.36, col[1] * 0.55 + 0.05, on), 0.46, k), L(L(0.62, col[2] * 0.55 + 0.08, on), 0.14, k)], uRim: [L(L(0.32, col[0], on * 0.75), 0.16, k), L(L(0.80, col[1] + 0.15, on * 0.75), 0.62, k), L(L(1.0, col[2] + 0.2, on * 0.75), 1.0, k)].map((v) => v * (1 - 0.45 * k)),
-        uEye: ss(tWhy - 0.25, tWhy - 0.02, t), uThink: ss(0.0, tM + 0.35, t) * (1 - k), uTint: col, uS: state(t), uBorn: FILM.easeOut(ss(tAble - 0.1, W[0] + 0.1, t)), uGone: FILM.easeIn(ss(tAnd - 0.12, tWhy - 0.05, t)), uSrc: src.slice(0, 3), uCC: CC, uEnd: ss(D - 0.10, D, t), uTurn: k,
+        uEye: ss(tWhy - 0.25, tWhy - 0.02, t), uThink: ss(0.0, tM + 0.35, t) * (1 - k), uTint: col, uS: state(t), uBorn: FILM.easeOut(ss(tAble - 0.1, W[0] + 0.1, t)), uGone: FILM.easeIn(ss(tAnd - 0.12, tWhy - 0.05, t)), uSrc: src.slice(0, 3), uCC: CC, uCo: FILM.pick([0.355, 0.09], [0.056, 0.535]), uEnd: ss(D - 0.10, D, t), uTurn: k,
       };
     },
     layers: [{ n: Hd.length / 8, mb: (t) => (t > D - 0.4 ? 14 : t > tAnd - 0.25 ? 14 : 1), shutter: 0.8, gen: (i) => Hd.subarray(i * 8, i * 8 + 8), glsl: FILM.GLSL_PC },
@@ -1197,7 +1207,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
       const a = ss(tAble, W[0], t) * (1 - ss(tAnd - 0.15, tAnd + 0.1, t)); if (a <= 0) return;
       ctx.globalCompositeOperation = 'lighter'; const c = cam(t), s = FILM.project(c.vp, FILM.m4.apply(model(t), [0, 0.16, 0.37]).slice(0, 3)), e = FILM.project(c.vp, CC), col = tint(t).map((v) => Math.round(255 * Math.pow(FILM.clamp(v * 0.8 + 0.2), 0.6))).join(',');
       for (let j = 0; j < 7; j++) {
-        const w = 90 * Math.sin(t * 0.8 + j * 1.7) - 40, X = e[0] - 150 + 26 * Math.cos(j * 2.1 + t), Y = e[1] + 130 * Math.sin(j * 1.9 + t * 0.6), P = (u) => { const v = 1 - u, mx = (s[0] + X) / 2, my = (s[1] + Y) / 2 + w; return [v * v * s[0] + 2 * u * v * mx + u * u * X, v * v * s[1] + 2 * u * v * my + u * u * Y]; };
+        const w = 90 * Math.sin(t * 0.8 + j * 1.7) - 40, X = e[0] - FILM.pick(150, 0) + FILM.pick(26, 90) * Math.cos(j * 2.1 + t), Y = e[1] + FILM.pick(130, 26) * Math.sin(j * 1.9 + t * 0.6) + FILM.pick(0, 150), P = (u) => { const v = 1 - u, mx = (s[0] + X) / 2, my = (s[1] + Y) / 2 + w; return [v * v * s[0] + 2 * u * v * mx + u * u * X, v * v * s[1] + 2 * u * v * my + u * u * Y]; };
         ctx.strokeStyle = `rgba(${col},${0.34 * a})`; ctx.lineWidth = 1.2; ctx.beginPath(); for (let k = 0; k <= 24; k++) { const q = P(k / 24); k ? ctx.lineTo(...q) : ctx.moveTo(...q); } ctx.stroke();
         const q = P((t * 0.9 + j * 0.37) % 1); FILM.dot(ctx, q[0], q[1], 13, col, a);
       }
@@ -1207,7 +1217,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
 vec3 scene(vec2 p,vec2 uv){
   float t=max(uT,0.);
   vec3 col=mix(rgb(9,24,42),rgb(2,4,10),ss(0.,.85,length(p-vec2(mix(-.30,.16,uTurn),0.))));
-  vec2 c=p-vec2(.355,.09);float on=uBorn*(1.-uGone);
+  vec2 c=p-uCo;float on=uBorn*(1.-uGone);
   col+=uTint*(.075*exp(-dot(c,c)*7.)+.05*pow(fbm(p*3.+vec2(t*.1,0.)),3.)*exp(-dot(c,c)*3.))*on;
   col+=vec3(.85,.92,1.)*starLayer(p*(1.-.02*t),15.,.25,1.4,14.,.3)*.22;
   // through the pupil: the night sky
@@ -1248,6 +1258,7 @@ vec3 scene(vec2 p,vec2 uv){
   const B = FILM.pts('body'), Hd = FILM.pts('head');
   const feet = FILM.project(bodyCam.vp, [0, 0, 0]);
   FILM.scene(14, {
+    view: (t) => ({ h: 1.42, x: 0, y: 0.02 }),
     U: (t) => {
       const pull = FILM.easeInOut(ss(tBut - 0.1, tLine + 0.3, t));
       return {
@@ -1289,7 +1300,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
     }, {
       // tiny lights that become the bush of past paths
       n: NB,
-      gen: (i, Rr) => { const b = bushPts[Math.floor(Rr() * bushPts.length)]; return [Rr() * 1920, Rr() * 1080, b[0], b[1], b[2], Rr(), Rr(), 0]; },
+      gen: (i, Rr) => { const b = bushPts[Math.floor(Rr() * bushPts.length)]; return [Rr() * 1920, FILM.VERT ? Rr() * 1640 - 280 : Rr() * 1080, b[0], b[1], b[2], Rr(), Rr(), 0]; },
       glsl: `
 vec4 particle(out float size,out vec3 col,out vec2 shape){
   float vis=uStars*(1.-uDim);
@@ -1336,7 +1347,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
       const stretch = FILM.easeInOut(ss(tWhat - 0.05, tNow + 0.15, t));
       if (pt > 0) {
         if (stretch > 0.01) {
-          const half = 4 + stretch * 680;
+          const half = 4 + stretch * FILM.pick(680, 350);
           const g = ctx.createLinearGradient(960 - half, 0, 960 + half, 0);
           for (const [o, c, a] of [[0, '255,215,160', 0], [0.12, '255,100,124', 0.5], [0.3, '255,211,106', 0.75], [0.5, '255,240,220', 0.95], [0.7, '85,230,255', 0.75], [0.88, '129,120,255', 0.5], [1, '90,60,200', 0]]) g.addColorStop(o, `rgba(${c},${a * stretch})`);
           ctx.fillStyle = g; ctx.fillRect(960 - half, py - 1.1, half * 2, 2.2);
@@ -1347,7 +1358,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
       }
       ctx.globalCompositeOperation = 'source-over';
       const ta = ss(tWhat + 0.05, tWhat + 0.6, t);
-      if (ta > 0) FILM.text(ctx, 'WHAT’S NEXT NOW?', 960, 520, { size: 92, weight: 200, track: 0.24, align: 'center', alpha: ta * 0.95, reveal: ss(tWhat + 0.05, tNow + 0.25, t), color: '245,240,232', glow: 16 });
+      if (ta > 0) FILM.text(ctx, 'WHAT’S NEXT NOW?', 960, 520, { size: 92, weight: 200, track: 0.24, align: 'center', alpha: ta * 0.95, reveal: ss(tWhat + 0.05, tNow + 0.25, t), color: '245,240,232', glow: 16, v: { y: 760, size: 128, track: 0.14, max: 780, lead: 1.32 } });
     },
     overGain: 1.4,
     glsl: `

@@ -5,6 +5,7 @@
   const tStar = C.w('star'), tOne = C.w('one', 1), tWorld = C.w('world'), tLiq = C.w('liquid'), tWater = C.w('water');
   const cut = tOne - 0.12;
   FILM.scene(10, {
+    view: (t) => ({ h: 1.6 - 0.2 * ss(tOne, tWater, t), x: 0.10 * ss(cut - 0.3, cut, t) * (1 - ss(tWater + 0.1, D, t)) }),
     xfadeOut: 6,
     U: (t) => ({
       uDisk: 1 - ss(cut - 0.35, cut + 0.12, t), uPl: ss(cut - 0.22, cut + 0.2, t), uPush: FILM.easeIn(ss(cut - 0.65, cut + 0.15, t)), uOrb: 0.5 * t,

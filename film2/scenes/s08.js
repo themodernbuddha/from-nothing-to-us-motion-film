@@ -6,6 +6,7 @@
   const ign = [[0.10, 0.0, tLit - 0.06, 1.0], [-0.42, 0.20, tLit + 0.13, 0.5], [0.56, -0.24, tLit + 0.24, 0.55], [-0.70, 0.33, tLit + 0.33, 0.34], [0.74, 0.27, tLit + 0.40, 0.3], [-0.24, -0.30, tLit + 0.46, 0.3]];
   const spin = (t) => 0.25 * t + 1.1 * Math.pow(Math.max(t - tG, 0), 1.7) * 0.35;
   FILM.scene(7, {
+    view: { h: 1.4, x: 0.08 },
     U: (t) => ({ uG: 0.14 * ss(0.5, tG - 0.3, t) + 0.86 * ss(tG - 0.35, tU + 0.2, t), uSp: FILM.easeInOut(ss(tGas - 0.5, tLit, t)), uRot: spin(t), uIgn: { type: 'vec4', n: 6, data: ign.flat() }, uOut: ss(D - 0.42, D, t), uZoom: 1 + 0.22 * ss(tG, tLit, t) - 0.34 * FILM.easeOut(ss(tLit, D, t)) }),
     layers: [{
       // infalling gas, traced as fine grains on spiral paths

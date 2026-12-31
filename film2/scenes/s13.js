@@ -5,21 +5,22 @@
   const C = FILM.cue(12), D = C.dur, ss = FILM.ss, win = FILM.win, M = FILM.m4;
   const tSen = C.w('sensation'), tMem = C.w('memory'), tMov = C.w('movement'), R = FILM.rng(1313);
   // the nerve: a branching tree; each segment knows its distance from the root
-  const segs = []; let tip = null;
+  const segs = [], root = FILM.pick([-0.50, -0.10], [0.03, -0.40]); let tip = null;
   (function grow(x, y, a, len, d, dist, main) {
     const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len; segs.push([x, y, x2, y2, d, dist, dist + len, main ? 1 : 0]);
     if (d >= 7) { if (main) tip = [x2, y2, dist + len]; return; }
     const n = R() < 0.25 && d > 1 ? 3 : 2; for (let k = 0; k < n; k++) grow(x2, y2, a + (k - (n - 1) / 2) * (0.62 + 0.25 * R()) + (R() - 0.5) * 0.3 + (main && k === n - 1 ? 0.02 : 0), len * (0.76 + 0.12 * R()), d + 1, dist + len, main && k === n - 1);
-  })(-0.50, -0.10, 0.06, 0.20, 0, 0, true);
+  })(root[0], root[1], FILM.pick(0.06, 1.62), 0.20, 0, 0, true);
   const lenAll = tip[2], pts = [];
   for (const s of segs) { const n = Math.ceil(Math.hypot(s[2] - s[0], s[3] - s[1]) * 620 * (1.7 - s[4] * 0.13)); for (let k = 0; k < n; k++) { const u = (k + R()) / n, w = 0.0062 * Math.pow(0.72, s[4]); pts.push([s[0] + (s[2] - s[0]) * u + FILM.gauss(R) * w, s[1] + (s[3] - s[1]) * u + FILM.gauss(R) * w, s[5] + (s[6] - s[5]) * u, s[4], R(), s[7], R(), R()]); } }
   // the fish: a tapered body with fins; the head points it will become, with their light worked out in advance
   const Hd = FILM.pts('head'), pose = FILM.headPose(0), eye = FILM.headCam.eye, NF = 26000;
   const fish = (Q) => { const u = Q(); if (u < 0.76) { const s = Math.pow(Q(), 0.9), a = Q() * 6.2832, r = 0.108 * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.62)), 0.85) * (1 - 0.35 * s) + 0.006; return [0.40 - s * 0.72, r * Math.sin(a) * (Math.abs(Math.sin(a)) ** 0.25), Math.cos(a)]; } if (u < 0.91) { const k = Q(), v = (Q() * 2 - 1); return [-0.31 - 0.17 * k * (0.55 + 0.45 * Math.abs(v)), v * (0.03 + 0.13 * k), 0.2]; } if (u < 0.965) { const k = Q(); return [0.10 - 0.24 * k, 0.115 + 0.075 * Math.sin(Math.PI * k) * Q(), 0.2]; } const k = Q(); return [0.12 - 0.13 * k, -0.07 - 0.09 * k * Q(), 0.6]; };
   FILM.scene(12, {
+    view: (t) => ({ h: FILM.lerp(1.52, 1.3, ss(tMov, D, t)), y: FILM.lerp(0, 0.10, ss(tMov, D, t)) }),
     U: (t) => ({
       uNerve: ss(0, 0.35, t) * (1 - ss(tMem - 0.35, tMem + 0.05, t)), uGrow: FILM.easeOut(ss(-0.1, 1.15, t)) * lenAll * 1.02, uIn: lenAll * (1 - ss(tSen + 0.04, tSen + 0.62, t)), uInA: win(t, tSen + 0.02, tSen + 0.06, tSen + 0.60, tSen + 0.72),
-      uOutP: lenAll * 1.1 * ss(tSen + 0.70, tSen + 1.25, t), uOutA: win(t, tSen + 0.68, tSen + 0.72, tSen + 1.18, tSen + 1.3), uTouch: t - tSen, uTip: [tip[0], tip[1]],
+      uOutP: lenAll * 1.1 * ss(tSen + 0.70, tSen + 1.25, t), uOutA: win(t, tSen + 0.68, tSen + 0.72, tSen + 1.18, tSen + 1.3), uTouch: t - tSen, uTip: [tip[0], tip[1]], uRoot: root, uFs: FILM.pick(1.45, 0.78),
       uFish: ss(tMem - 0.42, tMem + 0.12, t), uMemo: t - tMem, uSwim: ss(tMov - 0.25, tMov + 0.2, t), uMorph: FILM.easeInOut(ss(tMov + 0.02, D - 0.06, t)),
     }),
     layers: [{
@@ -44,7 +45,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
   vec3 f=a0.xyz;float s=.40-f.x;                                   // distance back from the nose
   float amp=mix(.010,.055,uSwim),ph=uT*mix(4.,11.,uSwim);f.y+=0.;
   vec2 q=f.xy;q.y+=amp*sin(s*7.-ph)*s*1.6;q.x+=.18*uSwim*(uT-${tMov.toFixed(3)})-.02;
-  vec2 fr=vec2(a0.w,a1.w)-.5;q+=fr*(1.-uFish)*1.1;q=rot(-.06)*q*1.45;
+  vec2 fr=vec2(a0.w,a1.w)-.5;q+=fr*(1.-uFish)*1.1;q=rot(-.06)*q*uFs;
   vec2 A=vec2(q.x/.8889,q.y/.5),B=a1.xy;float k=clamp(uMorph*1.5-.5*a0.w,0.,1.);k=k*k*(3.-2.*k);
   vec2 P=mix(A,B,k);P+=.35*sin(3.14159*k)*vec2(fr.y,-fr.x);
   // the remembered pattern: the same few places light in the same order, again and again
@@ -70,7 +71,7 @@ vec3 scene(vec2 p,vec2 uv){
     if(e>0.)for(int i=0;i<3;i++){float w=r-(e-float(i)*.10)*.42;col+=rgb(255,220,160)*step(float(i)*.10,e)*.9*exp(-w*w*26000.)*1.6*exp(-e*4.);}
     if(e>0.)col+=rgb(255,236,200)*2.4*exp(-e*12.)*exp(-r*r/.003);}
   // the cell body at the root answers
-  vec2 rt=vec2(-.50,-.10)*(1.+.05*uT);float l=length((p-rt)*vec2(1.,1.15));float fire=exp(-pow((e-.66)/.09,2.));
+  vec2 rt=uRoot*(1.+.05*uT);float l=length((p-rt)*vec2(1.,1.15));float fire=exp(-pow((e-.66)/.09,2.));
   col+=mix(rgb(40,160,170),rgb(190,255,230),fire)*(.55*exp(-l*l/.0011)+.10*exp(-l*16.))*uNerve*(1.+fire*4.);
   return col;
 }`,
