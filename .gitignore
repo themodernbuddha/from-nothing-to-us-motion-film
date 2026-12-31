@@ -1,0 +1,6 @@
+out/
+__pycache__/
+node_modules/
+*.wav
+scenes/all.js
+.env*
