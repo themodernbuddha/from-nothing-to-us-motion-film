@@ -14,7 +14,7 @@
     }),
     layers: [{
       // marine snow and minerals drifting in depth
-      n: 2600,
+      n: 1500,
       gen: (i, R) => [(R() - 0.5) * 3.6, (R() - 0.5) * 2.0, 0.4 + R() * 3, R(), R(), R(), R(), i < 120 ? 1 : 0],
       glsl: `
 vec4 particle(out float size,out vec3 col,out vec2 shape){
@@ -28,7 +28,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
   float z=P.z;
   vec2 sp=P.xy/z*1.1;
   float coc=abs(1./z-1./1.2)*9.;
-  size=1.3+coc+(a1.w>.5?1.2:0.);
+  size=1.1+coc*.7+(a1.w>.5?1.2:0.);
   col=mix(rgb(160,230,220),rgb(255,200,140),a1.w)*(.28+.5*pow(a1.z,3.))*(a1.w>.5?2.2:1.)/(1.+coc*.25);
   shape=vec2(.3,ss(1.5,4.,coc));
   return vec4(sp.x/.8889,sp.y/.5,0.,1.);

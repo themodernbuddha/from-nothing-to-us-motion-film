@@ -1056,7 +1056,7 @@ FILM.CUES = {
   {
    "t0": 3.2,
    "text": "and become us?",
-   "t1": 4.68,
+   "t1": 4.458,
    "hide": true
   },
   {
@@ -1067,7 +1067,7 @@ FILM.CUES = {
   {
    "t0": 7.28,
    "text": "came before the earliest moment we can trace.",
-   "t1": 10.23
+   "t1": 9.958
   },
   {
    "t0": 10.77,
@@ -1077,7 +1077,7 @@ FILM.CUES = {
   {
    "t0": 13.12,
    "text": "the universe began expanding from a hot, dense state.",
-   "t1": 16.91
+   "t1": 16.583
   },
   {
    "t0": 16.97,
@@ -1087,12 +1087,12 @@ FILM.CUES = {
   {
    "t0": 19.15,
    "text": "no center, just more room between everything.",
-   "t1": 22.36
+   "t1": 22.125
   },
   {
    "t0": 22.38,
    "text": "As it cooled, energy formed the first particles.",
-   "t1": 25.96
+   "t1": 25.708
   },
   {
    "t0": 25.98,
@@ -1102,7 +1102,7 @@ FILM.CUES = {
   {
    "t0": 28.47,
    "text": "too hot for light to travel freely.",
-   "t1": 30.93
+   "t1": 30.667
   },
   {
    "t0": 30.95,
@@ -1117,7 +1117,7 @@ FILM.CUES = {
   {
    "t0": 37.01,
    "text": "It still reaches us.",
-   "t1": 38.58
+   "t1": 38.292
   },
   {
    "t0": 38.98,
@@ -1132,7 +1132,7 @@ FILM.CUES = {
   {
    "t0": 42.96,
    "text": "until the first stars lit the night.",
-   "t1": 45.62
+   "t1": 45.333
   },
   {
    "t0": 45.77,
@@ -1147,7 +1147,7 @@ FILM.CUES = {
   {
    "t0": 52.13,
    "text": "and for us.",
-   "t1": 53.11
+   "t1": 52.875
   },
   {
    "t0": 53.41,
@@ -1157,7 +1157,7 @@ FILM.CUES = {
   {
    "t0": 57.35,
    "text": "Around one star, one small world had liquid water.",
-   "t1": 62.07
+   "t1": 61.833
   },
   {
    "t0": 62.15,
@@ -1177,7 +1177,7 @@ FILM.CUES = {
   {
    "t0": 69.37,
    "text": "memory... movement.",
-   "t1": 71.48
+   "t1": 71.25
   },
   {
    "t0": 71.59,
@@ -1192,7 +1192,7 @@ FILM.CUES = {
   {
    "t0": 77.03,
    "text": "to imagine... and ask why.",
-   "t1": 79.63
+   "t1": 79.375
   },
   {
    "t0": 79.78,

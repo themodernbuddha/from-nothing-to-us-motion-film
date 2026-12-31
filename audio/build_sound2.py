@@ -11,6 +11,7 @@ SR, DUR = 48000, 90.0
 N = int(SR * DUR)
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "audio" / "v2"
+NARRATION = [ROOT / "narration" / "veda" / f for f in ("narration_final.wav", "Narration_Veda_Sky_timed_90s.mp3")]  # first one found is used
 T = np.arange(N) / SR
 rng = np.random.default_rng(1515)
 
@@ -214,7 +215,7 @@ def heartbeat(buf, t0, amp, f=52):
 def build_score():
     s = np.zeros((2, N))
     # sub drone: present from the first frame, breathes with the story, gone before the silent tail
-    dr = envT([0, 2, 9.9, 10.2, 16, 38, 39.8, 41, 52, 62, 79, 86, 89.0, 89.4], [.25, .45, .55, .3, .85, .9, .35, .6, .9, .75, .6, .5, .2, 0])
+    dr = envT([0, 2.18, 2.26, 3.24, 3.36, 9.9, 10.2, 16, 38, 39.8, 41, 52, 62, 79, 86, 89.0, 89.4], [.75, 1.0, .02, .02, .8, .55, .3, .85, .9, .35, .6, .9, .75, .6, .5, .2, 0])
     for m, a in ((26, 1.0), (38, .55), (45, .3), (50, .12)):
         ph = rng.random() * 6
         y = np.sin(2 * np.pi * note(m) * T + ph + 0.4 * np.sin(2 * np.pi * 0.05 * T))
@@ -265,11 +266,29 @@ def build_score():
 # ---------------------------------------------------------------- sound design
 def build_sfx():
     x = np.zeros((2, N))
-    # 01  dark question: one low pulse per point, a ring that never closes (a held glassy tone that cuts off)
-    for i, t0 in enumerate((w(1, 'how') - .1, w(1, 'nothing'), w(1, 'us'))):
-        boom(x, t0, 0.28 - i * .04, f0=48, f1=34, dec=1.0, air=0.15)
-    glass(x, w(1, 'become'), 86, 0.02, dec=1.8, p=.3)
-    swell(x, 0.0, S[1] + .4, 60, 400, 0.05, .7)
+    # 01  the hook: a hit on frame one, a riser through the plunge with a pass-by for each world, a hard stop into
+    #     near-silence on "nothing", then the burst and an open chord as the face forms
+    imp, tand, tus = w(1, 'nothing') - .10, w(1, 'and'), w(1, 'us')
+    boom(x, 0.0, 0.62, f0=74, f1=30, dec=1.1, air=0.5, airhi=2600)
+    swell(x, 0.0, 0.9, 1500, 9000, 0.10, .05, 1.0)
+    riser(x, 0.35, imp, 55, 660, 0.30, lo=140, hi=9000)
+    zt = np.arange(0, imp, .002)
+    zz = .16 + .42 * zt + 4.35 * np.clip((zt - .42) / (imp - .42), 0, 1) ** 1.35     # same zoom curve as scenes/s01.js
+    for i in range(1, 6):
+        t0 = zt[np.argmax(zz >= i)] - .12
+        whoosh(x, t0 - .16, .42, 0.20 + .03 * i, 180 + 90 * i, 3000 + 900 * i, -.8 if i % 2 else .8, .8 if i % 2 else -.8)
+        boom(x, t0, 0.16 + .03 * i, f0=90, f1=44, dec=.22, air=.35, airhi=3000)
+    boom(x, imp, 0.55, f0=46, f1=20, dec=.35, air=.2)                                 # the door closing
+    n = int((tand - imp) * SR); tt = np.arange(n) / SR
+    place(x, pan(np.sin(2 * np.pi * 2960 * tt) * shape(n, [0, .1, .9, 1], [0, 1, .5, 0]) * .004, 0), imp)
+    heartbeat(x, imp + .38, 0.20, f=46)
+    riser(x, tand - .22, tand, 200, 900, 0.10, lo=600, hi=9000)
+    boom(x, tand, 0.85, f0=84, f1=30, dec=1.5, air=.8, airhi=5000)
+    crackle(x, tand, tus + .3, 420, 0.35, 2500, 12000)
+    swell(x, tand, tus + .5, 2500, 12000, 0.07, .2)
+    for i, m in enumerate((62, 69, 74, 78, 81)):
+        glass(x, tus - .06 + i * .012, m, 0.045, dec=1.3, p=(i - 2) * .3)
+    whoosh(x, S[1] - .42, .62, 0.22, 250, 8000, 0, 0)
     # 02  the limit of what we know: thin ticks travelling round the open circle, an inhale into the bang
     for i, t0 in enumerate(np.arange(S[1] + .8, w(2, 'trace') + .4, 0.11)):
         tick(x, t0, 0.03 * (0.5 + 0.5 * np.sin(i * .7) ** 2), 5200 + (i % 5) * 300, p=np.cos(i * .35) * .7)
@@ -309,7 +328,7 @@ def build_sfx():
     # 08  darkness — nothing but sub — then wind gathers, ignitions ring, a flare wipe
     swell(x, w(8, 'gravity') - .3, w(8, 'lit') + .1, 50, 320, 0.15, .9, 1.4)
     boom(x, w(8, 'lit') - .1, 0.35, f0=60, f1=38, dec=1.2, air=.3)
-    for i, (dt, m) in enumerate(((-.08, 76), (.16, 79), (.3, 83), (.42, 81), (.58, 86), (.7, 84))):
+    for i, (dt, m) in enumerate(((-.06, 76), (.13, 79), (.24, 83), (.33, 81), (.40, 86), (.46, 84))):
         bell(x, w(8, 'lit') + dt, m, 0.045 if i == 0 else 0.025, dec=2.6, p=(i % 3 - 1) * .5)
     whoosh(x, S[8] - .45, .75, 0.09, 1200, 9000, -.6, .6)
     # 09  a star: churning rumble, pressure rising to its death, burst, debris shimmer
@@ -381,30 +400,45 @@ def rms_db(x):
     return 20 * np.log10(np.sqrt(np.mean(x ** 2)) + 1e-12)
 
 
+def voice():
+    """The narration if it is present, plus a 0-1 speech envelope for ducking (from the cue sheet when it is not)."""
+    src = next((p for p in NARRATION if p.exists()), None)
+    if src:
+        vo = load_wav(src)
+        k = int(0.18 * SR); c = np.cumsum(np.concatenate([np.zeros(k), np.abs(vo), np.zeros(k)])); e = (c[k:] - c[:-k])[: N] / k
+        return vo, np.clip(e / 0.04, 0, 1), src
+    v = np.zeros(N)
+    for ln in CUES["lines"]:
+        v = np.maximum(v, np.clip((T - ln["t0"] + .12) / .12, 0, 1) * np.clip((ln["t1"] + .3 - T) / .3, 0, 1))
+    return None, v, None
+
+
+def build(which):
+    global rng
+    rng = np.random.default_rng({"score": 11, "sfx": 22}[which])
+    if which == "score":
+        s = build_score()
+        return s * 0.75 + reverb(s, 5.5, 3000, seed=1) * 0.55 * envT([0, 2.2, 2.32, 3.2, 3.3, 90], [1, 1, .12, .12, 1, 1])
+    x = build_sfx()
+    return x * 0.8 + reverb(x, 3.2, 4500, seed=2) * 0.4 * envT([0, 2.25, 2.4, 3.2, 3.3, 90], [1, 1, .25, .2, 1, 1])
+
+
 if __name__ == "__main__":
+    from multiprocessing import Pool
     OUT.mkdir(parents=True, exist_ok=True)
-    vo = load_wav(ROOT / "narration" / "veda" / "narration_final.wav")
-    score = build_score()
-    sfx = build_sfx()
-    # one shared space: long hall on the score, a shorter one on effects
-    score = score * 0.75 + reverb(score, 5.5, 3000, seed=1) * 0.55
-    sfx = sfx * 0.8 + reverb(sfx, 3.2, 4500, seed=2) * 0.4
-    vo_st = np.stack([vo, vo]) * 0.92 + reverb(np.stack([vo, vo]), 1.6, 5000, seed=4) * 0.06
-    # duck music and effects under the voice (smooth envelope follower, ~8 dB / ~4 dB)
-    k = int(0.18 * SR)
-    e = np.convolve(np.abs(vo), np.ones(k) / k, mode="same")
-    e = np.convolve(e, np.ones(k) / k, mode="same")
-    v = np.clip(e / 0.04, 0, 1)
-    score_d, sfx_d = score * (1 - 0.6 * v), sfx * (1 - 0.35 * v)
-    vpk = np.max(np.abs(vo_st))
-    vo_st *= 0.80 / vpk
-    score_d *= 0.30 / np.max(np.abs(score_d))
-    sfx_d *= 0.62 / np.max(np.abs(sfx_d))
-    mix = vo_st + score_d + sfx_d
-    # gentle soft-clip bus limiter
-    mix = np.tanh(mix * 1.1) / np.tanh(1.1)
+    with Pool(2) as pool:
+        score, sfx = pool.map(build, ["score", "sfx"])
+    vo, v, src = voice()
+    score_d, sfx_d = score * (1 - 0.6 * v), sfx * (1 - 0.35 * v)       # music steps back ~8 dB under speech, effects ~4 dB
+    hook = envT([0, S[1], S[1] + .6, 90], [1.35, 1.35, 1, 1])           # the opening plays hotter
+    score_d *= 0.34 / np.max(np.abs(score_d)); sfx_d *= 0.62 * hook / np.max(np.abs(sfx_d))
+    mix = score_d + sfx_d
+    if vo is not None:
+        vo_st = np.stack([vo, vo]) * 0.92 + reverb(np.stack([vo, vo]), 1.6, 5000, seed=4) * 0.06
+        mix = mix + vo_st * 0.80 / np.max(np.abs(vo_st))
+    mix = np.tanh(mix * 1.1) / np.tanh(1.1)                              # soft bus limiter
     mix *= 0.93 / np.max(np.abs(mix))
-    mix[:, int(round(89.5 * SR)):] = 0.0
-    write(OUT / "score.wav", score_d); write(OUT / "sfx.wav", sfx_d); write(OUT / "mix.wav", mix)
-    print(f"voice {rms_db(vo_st):.1f} dB rms, score {rms_db(score_d):.1f}, sfx {rms_db(sfx_d):.1f}, mix peak {np.max(np.abs(mix)):.3f}")
-    print("scene starts", [round(s, 2) for s in S])
+    mix[:, int(round(89.5 * SR)):] = 0.0                                 # last 12 frames: digital silence
+    name = "mix.wav" if vo is not None else "mix_no_voice.wav"
+    write(OUT / name, mix)
+    print(f"voice: {src or 'MISSING — wrote music and effects only'}; {name} peak {np.max(np.abs(mix)):.3f}")

@@ -47,24 +47,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
   col*=ss(-1.02,-.62,a0.y);
   return clip;
 }`,
-    }, {
-      // open eyes: iris fibres, a dark pupil, a catchlight
-      n: 9000, mb: (t) => (t > D - 0.25 ? 18 : 1), shutter: 0.8,
-      gen: (i, R) => { const side = i % 2 ? 1 : -1, a = R() * 6.2832, u = R(), iris = i % 9 < 7, r = iris ? 0.0095 + 0.0165 * Math.sqrt(u) : 0.027 + 0.03 * u; const x = r * Math.cos(a), y = r * Math.sin(a), open = 0.0185 * (1 - Math.pow(x / 0.06, 2)); return [side * 0.106 + x, 0.008 + y, 0.2685 + Math.sqrt(Math.max(0.0601 * 0.0601 - r * r, 0)), Math.abs(y) < open ? 1 : 0, a, r, R(), iris ? 1 : 0]; },
-      glsl: `
-vec4 particle(out float size,out vec3 col,out vec2 shape){
-  size=0.;col=vec3(0.);shape=vec2(.4,0.);
-  if(uEye<=0.||a0.w<.5)return vec4(0.);
-  float lid=ss(uEye*.026-.004,uEye*.026-.007,abs(a0.y-.008));
-  vec4 clip=uVP*uModel*vec4(a0.xyz,1.);
-  float x=(a1.y-.0095)/.0165,fib=.35+1.2*pow(vnoise(vec2(a1.x*9.,a1.y*90.)),2.);
-  vec3 c=a1.w>.5?mix(rgb(255,170,70),rgb(60,175,185),ss(.15,.6,x))*fib*(1.-.75*ss(.75,1.,x))*.42:rgb(200,215,230)*.07;
-  vec2 k=vec2(a0.x-sign(a0.x)*.106+.0075,a0.y-.0165);c+=vec3(1.,.97,.92)*1.6*exp(-dot(k,k)/.0000075);
-  col=c*lid*(.6+.8*a1.z);
-  size=1.25*min(2.5/max(clip.w,.1),7.);
-  return clip;
-}`,
-    }],
+    }, FILM.eyeLayer((t) => (t > D - 0.25 ? 18 : 1))],
     mb: (t) => (t < tImp ? 5 : 1), shutter: 0.75,
     draw(ctx, t) {
       // one phrase at a time, large enough to read with the sound off

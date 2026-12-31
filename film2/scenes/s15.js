@@ -34,7 +34,7 @@
       return {
         uVP: faceCam.vp, uModel: faceModel(t), uCamPos: faceCam.eye, uFocus: 2.7, uAper: 18,
         uCol: [0.95, 0.62, 0.32], uRim: [1.0, 0.85, 0.6], uLight: [0.2, 1.0, 0.35], uSize: 1.7,
-        uAmt: 0.95 * ss(0.05, 0.6, t) * (1 - ss(tPeak - 1.05, tPeak - 0.8, t)),
+        uAmt: 0.6 * ss(0.05, 0.6, t) * (1 - ss(tPeak - 1.05, tPeak - 0.8, t)),
         uFaceCol: 1 - ss(0.2, 1.2, t),
         uBodyVP: bodyCam.vp, uFig: ss(tPeak - 1.0, tPeak - 0.75, t), uTrace: ss(tPeak - 0.95, tPeak + 0.15, t), uDiss: ss(tPeak + 0.2, tBut + 0.5, t),
         uPull: pull, uFeet: [feet[0], feet[1]], uTip: [T.x2, T.y2], uBush: ss(tBut + 0.1, tBut + 1.0, t), uDim: ss(tIf - 0.2, tHere + 0.2, t),
@@ -78,8 +78,8 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
   float k=ss(a1.y*.3,.7+a1.y*.3,uBush);
   vec2 q=mix(a0.xy,a0.zw,k*k*(3.-2.*k));
   float tw=.7+.3*sin(uT*2.+a1.z*40.);
-  size=1.3+.9*a1.z;
-  col=mix(vec3(.85,.9,1.),rgb(255,215,160),k)*(.35+.5*pow(a1.z,3.))*tw*vis*(1.+.6*k);
+  size=1.5+1.2*a1.z;
+  col=mix(vec3(.85,.9,1.),rgb(255,215,160),k)*(.35+.5*pow(a1.z,3.))*tw*vis*(1.+1.6*k);
   shape=vec2(.5,0.);
   return vec4(q.x/960.-1.,1.-q.y/540.,0.,1.);
 }`,
@@ -91,7 +91,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
       const bA = U.uBush * (1 - U.uDim);
       if (bA > 0.01) {
         for (const s of segs) {
-          ctx.strokeStyle = `rgba(255,215,160,${0.18 * bA})`; ctx.lineWidth = Math.max(0.7, 2.4 - s.depth * 0.25);
+          ctx.strokeStyle = `rgba(255,215,160,${0.34 * bA})`; ctx.lineWidth = Math.max(0.7, 2.4 - s.depth * 0.25);
           ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x2, s.y2); ctx.stroke();
         }
         const ext = ss(tLine - 0.6, tLine + 0.3, t), fade = 1 - ss(tLine + 0.1, tLine + 0.8, t);
@@ -117,7 +117,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
       const stretch = FILM.easeInOut(ss(tWhat - 0.05, tNow + 0.15, t));
       if (pt > 0) {
         if (stretch > 0.01) {
-          const half = 4 + stretch * 540;
+          const half = 4 + stretch * 680;
           const g = ctx.createLinearGradient(960 - half, 0, 960 + half, 0);
           for (const [o, c, a] of [[0, '255,215,160', 0], [0.12, '255,100,124', 0.5], [0.3, '255,211,106', 0.75], [0.5, '255,240,220', 0.95], [0.7, '85,230,255', 0.75], [0.88, '129,120,255', 0.5], [1, '90,60,200', 0]]) g.addColorStop(o, `rgba(${c},${a * stretch})`);
           ctx.fillStyle = g; ctx.fillRect(960 - half, py - 1.1, half * 2, 2.2);
@@ -128,7 +128,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
       }
       ctx.globalCompositeOperation = 'source-over';
       const ta = ss(tWhat + 0.05, tWhat + 0.6, t);
-      if (ta > 0) FILM.text(ctx, 'WHAT’S NEXT NOW?', 960, 520, { size: 52, weight: 200, track: 0.42, align: 'center', alpha: ta * 0.95, reveal: ss(tWhat + 0.05, tNow + 0.25, t), color: '245,240,232', glow: 16 });
+      if (ta > 0) FILM.text(ctx, 'WHAT’S NEXT NOW?', 960, 520, { size: 92, weight: 200, track: 0.24, align: 'center', alpha: ta * 0.95, reveal: ss(tWhat + 0.05, tNow + 0.25, t), color: '245,240,232', glow: 16 });
     },
     overGain: 1.4,
     glsl: `

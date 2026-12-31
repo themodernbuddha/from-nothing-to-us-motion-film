@@ -3,7 +3,7 @@
 How did everything come from nothing—
 
 2
-00:00:03,200 --> 00:00:04,680
+00:00:03,200 --> 00:00:04,458
 and become us?
 
 3
@@ -11,7 +11,7 @@ and become us?
 We don't know what, if anything,
 
 4
-00:00:07,280 --> 00:00:10,230
+00:00:07,280 --> 00:00:09,958
 came before the earliest moment we can trace.
 
 5
@@ -19,7 +19,7 @@ came before the earliest moment we can trace.
 13.8 billion years ago,
 
 6
-00:00:13,120 --> 00:00:16,910
+00:00:13,120 --> 00:00:16,583
 the universe began expanding from a hot, dense state.
 
 7
@@ -27,11 +27,11 @@ the universe began expanding from a hot, dense state.
 Space itself stretched—
 
 8
-00:00:19,150 --> 00:00:22,360
+00:00:19,150 --> 00:00:22,125
 no center, just more room between everything.
 
 9
-00:00:22,380 --> 00:00:25,960
+00:00:22,380 --> 00:00:25,708
 As it cooled, energy formed the first particles.
 
 10
@@ -39,7 +39,7 @@ As it cooled, energy formed the first particles.
 Hydrogen and helium filled a cosmos
 
 11
-00:00:28,470 --> 00:00:30,930
+00:00:28,470 --> 00:00:30,667
 too hot for light to travel freely.
 
 12
@@ -51,7 +51,7 @@ too hot for light to travel freely.
 and light crossed the darkness.
 
 14
-00:00:37,010 --> 00:00:38,580
+00:00:37,010 --> 00:00:38,292
 It still reaches us.
 
 15
@@ -63,7 +63,7 @@ Then darkness.
 Gravity gathered gas,
 
 17
-00:00:42,960 --> 00:00:45,620
+00:00:42,960 --> 00:00:45,333
 until the first stars lit the night.
 
 18
@@ -75,7 +75,7 @@ Stars forged new elements—
 and when they died, scattered the ingredients for worlds...
 
 20
-00:00:52,130 --> 00:00:53,110
+00:00:52,130 --> 00:00:52,875
 and for us.
 
 21
@@ -83,7 +83,7 @@ and for us.
 Over immense time, stars gathered into galaxies.
 
 22
-00:00:57,350 --> 00:01:02,070
+00:00:57,350 --> 00:01:01,833
 Around one star, one small world had liquid water.
 
 23
@@ -99,7 +99,7 @@ and life kept changing.
 Nervous systems brought sensation...
 
 26
-00:01:09,370 --> 00:01:11,480
+00:01:09,370 --> 00:01:11,250
 memory... movement.
 
 27
@@ -111,7 +111,7 @@ Then minds:
 able to feel fear, trust, grief, joy—
 
 29
-00:01:17,030 --> 00:01:19,630
+00:01:17,030 --> 00:01:19,375
 to imagine... and ask why.
 
 30

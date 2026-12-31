@@ -38,14 +38,14 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
     }],
     draw(ctx, t) {
       // element labels inside the ribbons, each for a beat
-      const L = [['CARBON', 650, 390, tNew - 0.05], ['OXYGEN', 1270, 640, tNew + 0.4], ['IRON', 760, 760, tEl + 0.2]];
+      const L = [['CARBON', 420, 350, tNew - 0.05], ['OXYGEN', 1250, 660, tNew + 0.4], ['IRON', 560, 720, tEl + 0.2]];
       for (const [txt, x, y, t0] of L) {
         const a = win(t, t0, t0 + 0.12, t0 + 0.55, t0 + 0.8) * (1 - ss(tDied - 0.6, tDied - 0.4, t));
         if (a <= 0) continue;
         ctx.globalCompositeOperation = 'lighter';
-        FILM.dot(ctx, x - 26, y, 14, '255,236,200', a);
+        FILM.dot(ctx, x - 34, y - 16, 20, '255,236,200', a);
         ctx.globalCompositeOperation = 'source-over';
-        FILM.text(ctx, txt, x, y, { size: 30, weight: 300, track: 0.55, alpha: a, reveal: ss(t0, t0 + 0.25, t), color: '255,240,215', glow: 16 });
+        FILM.text(ctx, txt, x, y, { size: 46, weight: 300, track: 0.5, alpha: a, reveal: ss(t0, t0 + 0.25, t), color: '255,240,215', glow: 22 });
       }
     },
     overGain: 1.5, overOcc: 0.6,
@@ -83,20 +83,16 @@ vec3 scene(vec2 p,vec2 uv){
   }
   // ---- inside: glowing ribbons of the onion-like layers, passed one by one as we move inward
   if(uIn>0.){
-    float z=exp(ss(1.,2.9,tp)*1.15);
-    float rr=r/z;
-    vec3 inner=rgb(8,4,6);
-    for(int i=0;i<6;i++){
-      float fi=float(i);
-      float Ri=.95-fi*.15;
-      float wob=.035*(dirNoise(dir,2.,fi*3.+tp*.4)-.5)+.012*sin(atan(p.y,p.x)*0.+fi);
-      float d=rr-(Ri+wob);
-      float w=.022+.01*fi;
-      float flow=.55+.65*dirNoise(dir,7.+fi*2.,tp*(.6+.1*fi)+fi*5.);
-      vec3 c=i<2?rgb(255,201,107):i<4?rgb(255,154,87):rgb(217,78,92);
-      inner+=c*(exp(-d*d/(w*w))*1.15+exp(-abs(d)/(w*4.))*.07)*flow;
-    }
-    inner+=rgb(255,236,200)*exp(-rr*rr/.0025)*1.2+rgb(255,180,120)*exp(-rr*rr/.015)*.25;
+    // shells of ever heavier fire, folded by convection; colour runs gold, rose, violet, then blue-white at the heart
+    float z=exp(ss(1.,2.9,tp)*1.15),rr=r/z;
+    float w1=fbm3o(vec3(dir*2.3,rr*3.-tp*.7),4)-.5,w2=fbm3o(vec3(dir*6.,rr*7.+tp*.9),3)-.5;
+    float q=rr+.13*w1+.05*w2,L=q*8.2,k=fract(L),id=floor(L);
+    vec3 pal=q<.13?rgb(190,225,255):q<.25?mix(rgb(120,150,255),rgb(168,84,232),ss(.13,.25,q)):q<.42?mix(rgb(168,84,232),rgb(236,62,104),ss(.25,.42,q)):mix(rgb(236,62,104),rgb(255,166,64),ss(.42,.72,q));
+    float n=ridge3(vec3(dir*(3.+q*7.),q*6.-tp*1.1),4),f=pow(n,2.4);
+    vec3 inner=pal*(.05+1.15*f)*(.55+.6*hash11(id+2.));
+    inner+=mix(pal,vec3(1.,.95,.85),.55)*(exp(-pow(min(k,1.-k)/.075,2.))*(.10+1.1*f));         // bright seams between shells
+    inner*=.45+.75*ss(.75,.05,q);
+    inner+=vec3(.86,.94,1.)*(2.6*exp(-rr*rr/.0016)+.55*exp(-rr*rr/.012))+pal*pow(vnoise3(vec3(dir*24.,tp*2.)),6.)*1.5*exp(-rr*5.);
     col=mix(col,inner,uIn);
   }
   // ---- the burst: a short flash, then layered petals of gas thrown outward
