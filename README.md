@@ -7,10 +7,10 @@ A 90-second film about the universe becoming us, drawn entirely by code: no imag
 
 | Path | What it is |
 |---|---|
-| `film2/engine.js` | WebGL2 + Canvas2D engine: scene shaders, GPU particles with motion blur, bloom, grading, captions |
-| `film2/scenes/s01.js` … `s15.js` | One file per scene; `s00_common.js` holds shared cameras and the head and eye shaders |
-| `film2/lib/human.js` | Head, hand and body sculpted as signed distance fields |
-| `film2/data/` | Point clouds baked from those forms (`film2/tools/bake_points.js`) |
+| `film2/engine.js` | WebGL2 + Canvas2D engine: scene shaders, GPU particles (continuous motion blur, solid point clouds), bloom, grading, captions |
+| `film2/scenes/s01.js` … `s15.js` | One file per scene; `s00_common.js` holds shared cameras and the portrait light and eye shaders |
+| `film2/lib/human.js` | Head, hand and body sculpted as signed distance fields (preview with `film2/tools/preview_form.js`) |
+| `film2/data/` | Point clouds baked from those forms (`film2/tools/bake_points.js head 300000`, `hand 60000`, `body 90000`) |
 | `film2/cues.js` | Scene cuts, word timings and captions (from `film2/tools/make_cues.py`) |
 | `audio/record_narration.py` | Records the narration as one take with the open-source Qwen3-TTS voice model |
 | `audio/place_narration.py` | Lays that take on the 90 s timeline; scene cuts, cues and captions follow the voice |
@@ -19,6 +19,9 @@ A 90-second film about the universe becoming us, drawn entirely by code: no imag
 | `output/From_Nothing_to_Us_captions.srt` | Subtitles |
 
 Every scene takes its timing from the narration's word times, so picture, captions and sound stay in step.
+
+In the 9:16 cut, captions and titles stay inside the middle 800 px and above y 1500, clear of the buttons and
+descriptions that Shorts, Reels and TikTok lay over a video.
 
 ## Build
 

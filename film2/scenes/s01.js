@@ -11,6 +11,7 @@
   const cam = (t) => { // settle on the face; at the end aim at one eye, then dash into it
     const k = 0.8 * FILM.easeOut(ss(tAnd, tUs + 0.1, t)) + 0.2 * ss(tAnd, D - 0.2, t), a = ss(D - 0.46, D - 0.14, t), e = Math.pow(FILM.clamp((t - (D - 0.33)) / 0.33), 2.4), E = FILM.EYE, y = E[1] + 0.0228;
     return FILM.camera([L(0.05 * (1 - k), -E[0], a), L(-0.05, y, a), L(L(3.1, 2.4, k), 0.42, e)], [L(0, -E[0], a), L(-0.12, y, a), 0], 30); };
+  const nod = (t) => Math.sin(Math.PI * FILM.easeInOut(FILM.clamp((t - tUs + 0.1) / (D - 0.42 - tUs + 0.1)))); // a small tilt of the head while it looks at us
   const Hd = FILM.pts('head');
   FILM.scene(0, {
     view: (t) => ({ h: L(1.45, 1.22, ss(tImp, tAnd, t)) }),
@@ -18,16 +19,16 @@
       const c = cam(t);
       return {
         uZ: zoom(Math.min(t, tImp)), uImp: ss(tImp - 0.16, tImp + 0.02, t), uDot: ss(tImp - 0.05, tImp + 0.05, t) * (1 - ss(tAnd - 0.02, tAnd + 0.06, t)),
-        uBurst: t - tAnd, uVP: c.vp, uModel: FILM.mat.chain(FILM.mat.trans(0, 0.02, 0), FILM.mat.rotY(L(-0.5, 0, FILM.easeOut(ss(tAnd, tUs + 0.1, t))))), uCamPos: c.eye,
-        uForm: FILM.easeOut(FILM.clamp((t - tAnd) / 0.62)), uEye: ss(tUs - 0.10, tUs + 0.10, t), uSweep: L(-0.9, 0.9, ss(tUs + 0.05, D - 0.2, t)), uOut: ss(D - 0.14, D, t),
+        uBurst: t - tAnd, uVP: c.vp, uModel: FILM.mat.chain(FILM.mat.trans(0, 0.02, 0), FILM.mat.rotZ(-0.045 * nod(t)), FILM.mat.rotY(L(-0.5, 0, FILM.easeOut(ss(tAnd, tUs + 0.1, t))) + 0.10 * nod(t)), FILM.mat.rotX(0.035 * nod(t))), uCamPos: c.eye,
+        uForm: FILM.easeOut(FILM.clamp((t - tAnd) / 0.62)), uEye: ss(tUs - 0.10, tUs + 0.10, t) * (1 - FILM.win(t, tUs + 0.66, tUs + 0.73, tUs + 0.76, tUs + 0.92)), uWind: ss(tUs - 0.35, tUs + 0.5, t), uSweep: L(-0.9, 0.9, ss(tUs + 0.05, D - 0.2, t)), uOut: ss(D - 0.14, D, t),
       };
     },
     layers: [...[1, 0].map((soft) => ({
       // soft: a faint continuous glow under the grains, from every fifth star
       // every star of the opening, thrown out of one point and gathered into a face
-      n: Math.floor(Hd.length / (soft ? 40 : 8)), mb: (t) => (t > tAnd && t < tAnd + 0.62 ? 6 : t > D - 0.36 ? 6 : 1), shutter: 0.8, solid: soft ? { size: 20, bias: 0.06 } : FILM.SOLID, gen: (i) => { const k = i * (soft ? 40 : 8); return Hd.subarray(k, k + 8); },
+      n: Math.floor(Hd.length / (soft ? 40 : 8)), mb: (t) => (t > tAnd && t < tAnd + 0.62 ? 6 : t > D - 0.36 ? 6 : 2), shutter: 0.8, solid: soft ? { size: 20, bias: 0.06 } : FILM.SOLID, gen: (i) => { const k = i * (soft ? 40 : 8); return Hd.subarray(k, k + 8); },
       glsl: `#define SOFT ${soft}
-${FILM.GLSL_EYE}${FILM.GLSL_SKIN}
+${FILM.GLSL_EYE}${FILM.GLSL_SKIN}${FILM.GLSL_WIND}
 vec4 particle(out float size,out vec3 col,out vec2 shape){
   size=0.;col=vec3(0.);shape=vec2(.5,0.);
   if(uBurst<0.)return vec4(0.);
@@ -41,6 +42,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
   float a=(1.-k)*(2.6+2.*h.z);d.xz=rot(a)*d.xz;
   vec3 Q=mix(d*r,P.xyz,k);
   vec3 skin=skinAt(N,nv,li,part);
+  if(SOFT==0&&k>=1.){float g=windAt(Q,N,h,uWind,uT);if(g>0.){skin*=g;gSolid=0.;}}
   float dust=.50+1.5*pow(a1.w,9.),tw=1.+.6*sin(uT*5.+h.z*40.)*step(.86,a1.w);
   float sweep=exp(-pow((Q.y+.35*Q.x-uSweep)/.10,2.));skin*=1.+.9*sweep;              // a band of light passes over the face
   vec3 fly=mix(rgb(255,190,110),rgb(110,200,255),step(.5,h.z))*.30;

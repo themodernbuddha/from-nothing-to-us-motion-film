@@ -31,17 +31,18 @@
       };
     },
     layers: [...[1, 0].map((soft) => ({
-      n: Math.floor(Hd.length / (soft ? 40 : 8)), mb: (t) => (t > tAnd - 0.25 ? 5 : 1), shutter: 0.8, solid: soft ? { size: 20, bias: 0.06 } : FILM.SOLID, gen: (i) => { const k = i * (soft ? 40 : 8); return Hd.subarray(k, k + 8); },
+      n: Math.floor(Hd.length / (soft ? 40 : 8)), mb: (t) => (t > D - 0.5 ? 6 : t > tAnd - 0.25 ? 8 : 1), shutter: 0.8, solid: soft ? { size: 20, bias: 0.06 } : FILM.SOLID, gen: (i) => { const k = i * (soft ? 40 : 8); return Hd.subarray(k, k + 8); },
       glsl: `#define SOFT ${soft}
-${FILM.GLSL_EYE}${FILM.GLSL_SKIN}
+${FILM.GLSL_EYE}${FILM.GLSL_SKIN}${FILM.GLSL_WIND}
 vec4 particle(out float size,out vec3 col,out vec2 shape){
   size=0.;col=vec3(0.);shape=vec2(.5,0.);
   vec4 P=uModel*vec4(a0.xyz,1.);float part=floor(a0.w),li=fract(a0.w);
   vec3 N=normalize(mat3(uModel)*a1.xyz),V=normalize(uCamPos-P.xyz);float nv=dot(N,V);if(nv<-.05)return vec4(0.);
   if(part>1.5&&uEye>0.){vec2 l=lidAt(a0.xyz);if(abs(l.x)<l.y*uEye+.0008)return vec4(0.);}
+  float g=0.;if(SOFT==0&&uTurn>.4){g=windAt(P.xyz,N,hash33(a0.xyz*91.7+a1.w),ss(.6,1.,uTurn),uT);if(g>0.)gSolid=0.;}
   vec4 clip=uVP*P;float rim=pow(1.-abs(nv),2.2)*(.35+.65*ss(-.75,.1,N.y)),lam=max(dot(N,normalize(uLight)),0.);
   vec3 side=mix(uCol,uRim,clamp(rim*1.4,0.,1.))*(.03+.50*lam*lam+1.05*rim)*li*1.7;
-  vec3 c=mix(side,skinAt(N,nv,li,part),uTurn)*ss(-1.02,-.62,a0.y);
+  vec3 c=mix(side,skinAt(N,nv,li,part),uTurn)*ss(-1.02,-.62,a0.y);if(g>0.)c*=g;
   float near=min(2.5/max(clip.w,.1),5.);
   if(SOFT==1){size=5.4*near;col=c*.085;shape=vec2(0.);return clip;}
   size=(.94+.75*pow(a1.w,9.))*near*1.08;col=c*(.50+1.5*pow(a1.w,9.))*(1.+.35*sin(uT*3.+a1.w*60.)*step(.8,a1.w));
@@ -59,7 +60,7 @@ vec4 particle(out float size,out vec3 col,out vec2 shape){
 }` }, {
         // the reaching cloud; a0 = hand point and its light, a1 = tree point and its height in the branching
         n: N, mb: (t) => (t > W[0] && t < tWhy ? 3 : 1), shutter: 0.8,
-        gen: (i, Q) => { const k = i * 8, n = [Hn[k + 4], Hn[k + 5], Hn[k + 6]], c = Math.cos(0.5), s = Math.sin(0.5), nz = -n[0] * s + n[2] * c, sh = nz < -0.1 ? 0 : 0.10 + 0.55 * Math.max(0, -0.5 * n[0] + 0.55 * n[1] + 0.6 * n[2]) + 0.9 * Math.pow(1 - Math.abs(nz), 2.2), T = tree[Math.floor(Q() * tree.length)]; return [(Hn[k] * c + Hn[k + 2] * s) * 0.86, (Hn[k + 1] + 0.05) * 0.86, (-Hn[k] * s + Hn[k + 2] * c) * 0.86, sh * Math.min(1, Math.max(0, (Hn[k + 1] + 0.75) * 3)), T[0] * 1.05, T[1] * 1.02 + 0.02, T[2] * 1.05, T[3]]; },
+        gen: (i, Q) => { const k = i * 8, n = [Hn[k + 4], Hn[k + 5], Hn[k + 6]], c = Math.cos(0.5), s = Math.sin(0.5), nz = -n[0] * s + n[2] * c, sh = nz < -0.1 ? 0 : 0.10 + 0.55 * Math.max(0, -0.5 * n[0] + 0.55 * n[1] + 0.6 * n[2]) + 0.9 * Math.pow(1 - Math.abs(nz), 2.2), T = tree[Math.floor(Q() * tree.length)]; const z = FILM.pick(0.86, 0.66); return [(Hn[k] * c + Hn[k + 2] * s) * z, (Hn[k + 1] + 0.05) * z, (-Hn[k] * s + Hn[k + 2] * c) * z, sh * Math.min(1, Math.max(0, (Hn[k + 1] + 0.75) * 3)), T[0] * 1.05, T[1] * 1.02 + 0.02, T[2] * 1.05, T[3]]; },
         glsl: `
 vec3 sph(vec3 h){float z=h.x*2.-1.,a=h.y*6.28318;return vec3(sqrt(1.-z*z)*vec2(cos(a),sin(a)),z);}
 // each form returns a position (xyz) and brightness (w)

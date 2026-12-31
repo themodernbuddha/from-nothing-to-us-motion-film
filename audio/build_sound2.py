@@ -294,6 +294,7 @@ def build_sfx():
     swell(x, tand, tus + .5, 2500, 12000, 0.07, .2)
     for i, m in enumerate((62, 69, 74, 78, 81)):
         glass(x, tus - .06 + i * .012, m, 0.045, dec=1.3, p=(i - 2) * .3)
+    swell(x, tus - .2, S[1] - .15, 4500, 14000, 0.045, .45, 1.2)                       # stardust lifting off the face
     whoosh(x, S[1] - .42, .62, 0.22, 250, 8000, 0, 0)
     # 02  the limit of what we know: thin ticks travelling round the open circle, an inhale into the bang
     for i, t0 in enumerate(np.arange(S[1] + .8, w(2, 'trace') + .4, 0.11)):
@@ -396,6 +397,7 @@ def build_sfx():
         glass(x, w(14, word), [64, 69, 62, 74, 79][i], 0.04, dec=1.8, p=(i - 2) * .3)
     for dt in (-.10, .28, .64):                                                       # a hand, a tree, a world
         swell(x, w(14, 'imagine') + dt, w(14, 'imagine') + dt + .32, 1500, 10000, 0.05, .3)
+    swell(x, w(14, 'why') - .1, S[14] - .1, 4500, 14000, 0.035, .45, 1.2)
     whoosh(x, w(14, 'why') - .4, 1.6, 0.09, 150, 5000, 0, 0)
     # 15  the next question: a soft shimmer as the outline is traced, the bush unfolding, then one pure tone
     whoosh(x, w(15, 'peak') - 1.15, .95, 0.055, 500, 7000, -.2, .1)                     # the face becomes the figure
@@ -450,7 +452,7 @@ def build(which):
 
 def finish(score, sfx, src):
     vo, v = voice(src)
-    score_d, sfx_d = score * (1 - 0.6 * v), sfx * (1 - 0.35 * v)       # music steps back ~8 dB under speech, effects ~4 dB
+    score_d, sfx_d = score * (1 - 0.67 * v), sfx * (1 - 0.42 * v)      # music steps back ~10 dB under speech, effects ~5 dB
     hook = envT([0, S[1], S[1] + .6, 90], [1.35, 1.35, 1, 1])           # the opening plays hotter
     score_d *= 0.34 / np.max(np.abs(score_d)); sfx_d *= 0.62 * hook / np.max(np.abs(sfx_d))
     mix = score_d + sfx_d

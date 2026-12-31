@@ -238,8 +238,8 @@ function renderScene(i, t, frame, dst) {
       }
       gl.drawArrays(gl.POINTS, 0, L.n);
     }
+    if (L.solid) { gl.disable(gl.DEPTH_TEST); gl.depthMask(true); }       // later layers may shine through it (thoughts, eyes)
   }
-  gl.disable(gl.DEPTH_TEST); gl.depthMask(true);
   // field
   const res = val(s.res, t), F = res < 1 ? T.F2 : T.F;
   gl.bindFramebuffer(gl.FRAMEBUFFER, F.f); gl.viewport(0, 0, F.w, F.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);

@@ -17,6 +17,7 @@
     const n = depth < 2 ? 3 : R() < 0.75 ? 2 : 3;
     for (let k = 0; k < n; k++) grow(x2, y2, a + (k - (n - 1) / 2) * (0.42 + R() * 0.3) + (R() - 0.5) * 0.25, len * (0.74 + R() * 0.12), depth + 1);
   })(960, 1180, -Math.PI / 2, 230, 0);
+  segs.push({ x: 960, y: 1420, x2: 960, y2: 1180, depth: 0, tip: false });          // the trunk runs on out of the frame
   const tips = segs.filter((s) => s.tip);
   const T = tips.reduce((b, s) => (Math.hypot(s.x2 - 1010, s.y2 - 470) < Math.hypot(b.x2 - 1010, b.y2 - 470) ? s : b), tips[0]);
   const bushPts = [];

@@ -24,6 +24,10 @@ vec3 skinAt(vec3 N,float nv,float li,float part){
   float rim=pow(1.-abs(nv),2.4)*(.25+.75*ss(-.8,.1,N.y)),key=max(dot(N,normalize(vec3(-.62,.52,.72))),0.),back=max(dot(N,normalize(vec3(.96,.10,.05))),0.),fill=max(dot(N,normalize(vec3(.35,-.1,1.))),0.);
   vec3 c=2.38*li*(rgb(255,184,112)*pow(key,1.6)*1.05+rgb(255,150,96)*.055*fill+rgb(70,186,255)*(back*back*1.05+rim*.55));
   return part>.5&&part<1.5?c*vec3(1.42,.78,.74):c;}`;
+  // stardust that keeps lifting off the lit side and drifting away: moves the grain, returns the light it has left (0 = not in the wind)
+  FILM.GLSL_WIND = `
+float windAt(inout vec3 Q,vec3 N,vec3 h,float w,float t){if(h.y>=.30*ss(.05,.75,N.x)*w)return 0.;float f=fract(t*(.26+.30*h.z)+h.x*7.);vec3 P=Q;
+  Q+=(vec3(.80,.16,-.30)*f*f*(.45+.9*h.z)+.09*f*vec3(sin(t*1.6+h.x*30.+P.y*6.),cos(t*1.9+h.z*40.+P.x*5.),0.))*w;return (1.+5.*f)*pow(1.-f,1.4)*ss(0.,.04,f);}`;
   // point cloud: rim-lit, solid, depth-of-field on distant points
   FILM.SOLID = { size: 9, bias: 0.045 };
   FILM.GLSL_PC = `
